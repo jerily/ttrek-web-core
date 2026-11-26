@@ -7,6 +7,7 @@ namespace eval ::ttrek::web::core {
     variable manifests [dict create]
     variable methods {GET HEAD POST PUT DELETE OPTIONS PATCH TRACE CONNECT}
 }
+source [file join [file dirname [info script]] widgets.tcl]
 
 # Merge named options into their declared defaults.
 proc ::ttrek::web::core::options {defaults args} {
@@ -133,7 +134,7 @@ proc ::ttrek::web::core::validate_docs {kind node} {
 # Validate package mount settings and normalize the manifest for planning.
 proc ::ttrek::web::core::parse {package tree} {
     set spec [fields $tree {format S package S summary S mount M inputs M router M routerMiddleware L routes L} \
-        {commands M callbacks M $schema S}]
+        {commands M callbacks M widgets M $schema S}]
     set manifest [::tjson::typed_to_simple $tree]
     if {[dict get $manifest format] ne "ttrek-web-api/1" || [dict get $manifest package] ne $package ||
         ![regexp {^[a-zA-Z0-9_-]+(::[a-zA-Z0-9_-]+)*$} $package]} {
@@ -155,6 +156,9 @@ proc ::ttrek::web::core::parse {package tree} {
     }
     foreach field {commands callbacks} {
         if {[dict exists $spec $field]} {validate_docs $field [dict get $spec $field]}
+    }
+    if {[dict exists $spec widgets]} {
+        dict set manifest widgets [parse_widgets [dict get $spec widgets]]
     }
     fields [dict get $mount prefix] {option S default S allowRoot BOOL} {key S}
     set prefix [dict get $manifest mount prefix]
@@ -225,12 +229,7 @@ proc ::ttrek::web::core::parse_route {node manifest} {
         }
     }
     if {[dict exists $spec access]} {
-        set access [fields [dict get $spec access] {} {signedIn BOOL permission S}]
-        if {[dict size $access] != 1} {error "invalid access rule for $id"}
-        if {[dict exists $access signedIn] && ![dict get $route access signedIn]} {error "signedIn must be true"}
-        if {[dict exists $access permission] && ![regexp {^[a-z][a-z0-9_.:-]{0,127}$} [dict get $route access permission]]} {
-            error "invalid permission for $id"
-        }
+        parse_access $id [dict get $spec access]
     }
     if {[dict exists $spec operations]} {
         dict for {method reference} [lindex [dict get $spec operations] 1] {
@@ -351,4 +350,4 @@ proc ::ttrek::web::core::install {router plan {handlerWrapper {}}} {
     }
 }
 ::ttrek::web::core::register ttrek-web-core [file dirname [file dirname [file normalize [info script]]]]
-package provide ttrek-web-core 0.1.1
+package provide ttrek-web-core 0.1.2

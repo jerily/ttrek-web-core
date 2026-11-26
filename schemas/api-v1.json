@@ -13,7 +13,7 @@
     {
       "title": "Router composition",
       "required": ["mounts"],
-      "not": {"anyOf": [{"required": ["package"]}, {"required": ["mount"]}]}
+      "not": {"anyOf": [{"required": ["package"]}, {"required": ["mount"]}, {"required": ["widgets"]}]}
     }
   ],
   "properties": {
@@ -54,6 +54,14 @@
           }
         },
         "docs": {"$ref": "#/$defs/text"}
+      }
+    },
+    "widgets": {
+      "type": "object", "additionalProperties": false, "required": ["namespace", "elements"],
+      "properties": {
+        "namespace": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "elements": {"type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+                     "additionalProperties": {"$ref": "#/$defs/widget"}}
       }
     },
     "commands": {
@@ -132,6 +140,40 @@
         ]
       }
     },
+    "access": {
+      "type": "object", "additionalProperties": false,
+      "oneOf": [{"required": ["signedIn"]}, {"required": ["permission"]}],
+      "description": "Access required for each request. A permission requires a signed-in account with that grant.",
+      "properties": {
+        "signedIn": {"const": true},
+        "permission": {"type": "string", "pattern": "^[a-z][a-z0-9_.:-]{0,127}$"}
+      }
+    },
+    "widgetProperty": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["type"],
+         "properties": {"type": {"const": "string"}, "default": {"type": "string"}}},
+        {"type": "object", "additionalProperties": false, "required": ["type"],
+         "properties": {"type": {"const": "integer"}, "default": {"type": "integer"},
+                        "minimum": {"type": "integer"}, "maximum": {"type": "integer"}}}
+      ]
+    },
+    "widget": {
+      "type": "object", "additionalProperties": false, "required": ["template"],
+      "oneOf": [
+        {"required": ["prepare"], "not": {"anyOf": [{"required": ["query"]}, {"required": ["format"]}]}},
+        {"required": ["query", "format"], "not": {"required": ["prepare"]}}
+      ],
+      "properties": {
+        "template": {"type": "string", "pattern": "^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*\\.jinja$"},
+        "properties": {"type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+                       "additionalProperties": {"$ref": "#/$defs/widgetProperty"}},
+        "access": {"$ref": "#/$defs/access"},
+        "prepare": {"$ref": "#/$defs/prefix"},
+        "query": {"$ref": "#/$defs/prefix"},
+        "format": {"$ref": "#/$defs/prefix"}
+      }
+    },
     "method": {"enum": ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE", "CONNECT", "ANY"]},
     "route": {
       "type": "object",
@@ -154,15 +196,7 @@
             "anyTrue": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/inputName"}}
           }
         },
-        "access": {
-          "type": "object", "additionalProperties": false,
-          "oneOf": [{"required": ["signedIn"]}, {"required": ["permission"]}],
-          "description": "Access required for each request. A permission requires a signed-in account with that grant.",
-          "properties": {
-            "signedIn": {"const": true},
-            "permission": {"type": "string", "pattern": "^[a-z][a-z0-9_.:-]{0,127}$"}
-          }
-        },
+        "access": {"$ref": "#/$defs/access"},
         "operations": {
           "type": "object", "propertyNames": {"$ref": "#/$defs/method"},
           "additionalProperties": {"type": "string", "pattern": "^([A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.json(?:#/.*)?$"}

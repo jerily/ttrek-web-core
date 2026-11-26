@@ -16,6 +16,14 @@ package ifneeded ttrek-web-forum::manifest 1.0.0 [list apply {{dir} {
 
 `::ttrek::web::core::directory package` returns the registered package directory. Use `[file join [::ttrek::web::core::directory ttrek-web-core] schemas api-v1.json]` to locate the installed schema. `::ttrek::web::core::manifest package` reads and caches its validated package manifest in the interpreter. Pass that value to the route planner. Configuration and bound handlers belong to each individual mount.
 
+## Widget exports
+
+An installed manifest may export widgets in a `widgets` object with a public
+`namespace` and an `elements` map. The shared reader validates each element's
+template path, provider command prefixes, property types and access rule.
+`ttrek-web-widgets` discovers these exports from the host's mounted packages.
+The same `signedIn` and `permission` rules apply to routes and widgets. [Manifest schema](schemas/api-v1.json)
+
 ## Install routes
 
 ```tcl
