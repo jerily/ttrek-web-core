@@ -97,6 +97,22 @@ test core-invalid {shape, native route syntax, references and binding names are 
     return $failed
 } -result {1 1 1 1 1 1 1}
 
+test core-handler-pair {mount alias and target form an optional validated pair} -body {
+    set results {}
+    foreach declaration {
+        {}
+        {"safeInterpCommand":"accounts","safeInterpTarget":"::test::accounts",}
+        {"safeInterpCommand":"accounts",}
+        {"safeInterpTarget":"::test::accounts",}
+        {"safeInterpCommand":"::accounts","safeInterpTarget":"::test::accounts",}
+        {"safeInterpCommand":"accounts","safeInterpTarget":"accounts",}
+    } {
+        set json [string map [list {"docs":} "$declaration\"docs\":"] $source]
+        lappend results [catch {::ttrek::web::core::parse route-fixture [::tjson::json_to_typed $json]}]
+    }
+    return $results
+} -result {0 0 1 1 1 1}
+
 test core-root {equivalent root aliases coalesce and conflicting ones are rejected} -body {
     set rootManifest $manifest
     dict set rootManifest mount prefix allowRoot true
