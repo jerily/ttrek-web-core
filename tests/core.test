@@ -113,6 +113,34 @@ test core-handler-pair {mount alias and target form an optional validated pair} 
     return $results
 } -result {0 0 1 1 1 1}
 
+test core-widgets {qualified names, access and bound provider commands come from optional metadata} -body {
+    set widgets {{"namespace":"garden","elements":{"beds":{"template":"shared/beds.html.jinja",
+        "properties":{"limit":{"type":"integer","minimum":1,"maximum":8,"default":3},"owner":{"type":"string"}},
+        "access":{"permission":"garden.view"},"query":["::garden::query",{"bind":"config"}],"format":["::garden::fields"]}}}}
+    set tree [::tjson::json_to_typed $source]
+    lassign $tree type object
+    dict set object widgets [::tjson::json_to_typed $widgets]
+    set parsed [::ttrek::web::core::parse route-fixture [list M $object]]
+    set beds [dict get $parsed widgets elements beds]
+    list [dict exists $manifest widgets] [dict get $parsed widgets namespace] [dict get $beds access] \
+        [dict get $beds query] [dict get $beds properties limit default] [dict exists $beds properties owner default]
+} -result {0 garden {permission garden.view} {{::garden::query {}} 1} 3 0}
+
+test core-widget-errors {reject ambiguous providers, unsafe template paths and invalid constraints} -body {
+    set valid {{"namespace":"garden","elements":{"beds":{"template":"beds.jinja","prepare":["::garden::beds"],
+        "properties":{"limit":{"type":"integer","minimum":1,"maximum":7,"default":3}},"access":{"signedIn":true}}}}}
+    set result {}
+    foreach {from to} {
+        {"garden"} {"garden/beds"} {beds.jinja} {../beds.jinja}
+        {"prepare":} {"query":} {"prepare":} {"format":["::garden::fields"],"prepare":}
+        {"signedIn":true} {"signedIn":false} {"maximum":7} {"maximum":2}
+        {"default":3} {"default":"3"} {"minimum":1} {"minimum":1.5}
+    } {
+        lappend result [catch {::ttrek::web::core::parse_widgets [::tjson::json_to_typed [string map [list $from $to] $valid]]}]
+    }
+    return $result
+} -result {1 1 1 1 1 1 1 1}
+
 test core-root {equivalent root aliases coalesce and conflicting ones are rejected} -body {
     set rootManifest $manifest
     dict set rootManifest mount prefix allowRoot true
