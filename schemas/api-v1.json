@@ -37,7 +37,10 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["command", "prefix", "docs"],
+      "dependentRequired": {"safeInterpCommand": ["safeInterpTarget"], "safeInterpTarget": ["safeInterpCommand"]},
       "properties": {
+        "safeInterpCommand": {"type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$"},
+        "safeInterpTarget": {"$ref": "#/$defs/procName"},
         "command": {"$ref": "#/$defs/procName"},
         "prefix": {
           "type": "object",

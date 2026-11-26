@@ -139,7 +139,16 @@ proc ::ttrek::web::core::parse {package tree} {
         ![regexp {^[a-zA-Z0-9_-]+(::[a-zA-Z0-9_-]+)*$} $package]} {
         error "expected a ttrek-web-api/1 manifest for $package"
     }
-    set mount [fields [dict get $spec mount] {command S prefix M docs S}]
+    set mount [fields [dict get $spec mount] {command S prefix M docs S} {safeInterpCommand S safeInterpTarget S}]
+    if {[dict exists $mount safeInterpCommand] != [dict exists $mount safeInterpTarget]} {
+        error "safeInterpCommand and safeInterpTarget must be declared together"
+    }
+    if {[dict exists $mount safeInterpCommand]} {
+        if {![regexp {^[a-zA-Z_][a-zA-Z0-9_-]*$} [dict get $manifest mount safeInterpCommand]]} {
+            error "expected a simple handler command name"
+        }
+        command [list L [list [dict get $mount safeInterpTarget]]]
+    }
     command [list L [list [dict get $mount command]]]
     if {[dict get $manifest summary] eq {} || [dict get $manifest mount docs] eq {}} {
         error "expected a package summary and mounting documentation"
@@ -342,4 +351,4 @@ proc ::ttrek::web::core::install {router plan {handlerWrapper {}}} {
     }
 }
 ::ttrek::web::core::register ttrek-web-core [file dirname [file dirname [file normalize [info script]]]]
-package provide ttrek-web-core 0.1.0
+package provide ttrek-web-core 0.1.1
