@@ -1,5 +1,5 @@
 {
-  "format": "ttrek-web-api/1",
+  "format": "ttrek-web-app/1",
   "package": "route-fixture",
   "summary": "Exercise router and route middleware with opaque bindings.",
   "mount": {

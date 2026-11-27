@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "ttrek web API v1",
+  "title": "ttrek web app v1",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "routerMiddleware", "routes"],
@@ -18,7 +18,7 @@
   ],
   "properties": {
     "$schema": {"type": "string"},
-    "format": {"const": "ttrek-web-api/1"},
+    "format": {"const": "ttrek-web-app/1"},
     "package": {"$ref": "#/$defs/package"},
     "summary": {"$ref": "#/$defs/text"},
     "mounts": {
