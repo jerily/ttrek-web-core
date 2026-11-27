@@ -2,7 +2,7 @@ package require tcltest
 namespace import ::tcltest::test
 set here [file dirname [file normalize [info script]]]
 lappend auto_path [file dirname $here]
-package require ttrek-web-core
+package require ttrek-web-core 0.2.0
 ::ttrek::web::core::register route-fixture $here
 
 namespace eval ::plan_test {
@@ -67,7 +67,7 @@ test core-collision {a reserved path collision aborts before middleware installa
     list $failed [string match {route already mounted:*} $message] $::plan_test::events
 } -cleanup {$router destroy} -result {1 1 {}}
 
-set channel [open [file join $here api.json]]
+set channel [open [file join $here app.json]]
 try {set source [read $channel]} finally {close $channel}
 
 test core-literal {adapter can distinguish literal words from opaque binding positions} -body {
@@ -83,7 +83,7 @@ test core-literal {adapter can distinguish literal words from opaque binding pos
 test core-invalid {shape, native route syntax, references and binding names are checked up front} -body {
     set failed {}
     foreach {original replacement} {
-        {"ttrek-web-api/1"} {"wrong"}
+        {"ttrek-web-app/1"} {"ttrek-web-api/1"}
         {"type": "boolean"} {"type": "string"}
         {"anyTrue": ["settings.enabled"]} {"anyTrue": ["settings.absent"]}
         {"bind": "config"} {"bind": "object"}

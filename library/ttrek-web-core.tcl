@@ -103,7 +103,7 @@ proc ::ttrek::web::core::hooks {fields} {
 proc ::ttrek::web::core::manifest {package} {
     variable manifests
     if {[dict exists $manifests $package]} {return [dict get $manifests $package]}
-    set file [file join [directory $package] api.json]
+    set file [file join [directory $package] app.json]
     set channel [open $file r]
     try {
         fconfigure $channel -encoding utf-8 -translation lf
@@ -136,9 +136,9 @@ proc ::ttrek::web::core::parse {package tree} {
     set spec [fields $tree {format S package S summary S mount M inputs M router M routerMiddleware L routes L} \
         {commands M callbacks M widgets M $schema S}]
     set manifest [::tjson::typed_to_simple $tree]
-    if {[dict get $manifest format] ne "ttrek-web-api/1" || [dict get $manifest package] ne $package ||
+    if {[dict get $manifest format] ne "ttrek-web-app/1" || [dict get $manifest package] ne $package ||
         ![regexp {^[a-zA-Z0-9_-]+(::[a-zA-Z0-9_-]+)*$} $package]} {
-        error "expected a ttrek-web-api/1 manifest for $package"
+        error "expected a ttrek-web-app/1 manifest for $package"
     }
     set mount [fields [dict get $spec mount] {command S prefix M docs S} {safeInterpCommand S safeInterpTarget S}]
     if {[dict exists $mount safeInterpCommand] != [dict exists $mount safeInterpTarget]} {
@@ -350,4 +350,4 @@ proc ::ttrek::web::core::install {router plan {handlerWrapper {}}} {
     }
 }
 ::ttrek::web::core::register ttrek-web-core [file dirname [file dirname [file normalize [info script]]]]
-package provide ttrek-web-core 0.1.2
+package provide ttrek-web-core 0.2.0
