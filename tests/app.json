@@ -9,6 +9,7 @@
   },
   "commands": {},
   "inputs": {
+    "settings.landing_page": {"type": "string", "default": "", "summary": "Landing page after sign-in."},
     "settings.enabled": {"type": "boolean", "default": false, "summary": "Mount the item route."}
   },
   "router": {"engine": "tpathexp", "strict": true},

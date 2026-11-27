@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(ttrek-web-core VERSION 0.2.0 LANGUAGES NONE)
+project(ttrek-web-core VERSION 0.2.1 LANGUAGES NONE)
 set(PACKAGE_DIR "lib/ttrek-web-core${PROJECT_VERSION}")
 install(FILES pkgIndex.tcl readme.md LICENSE DESTINATION "${PACKAGE_DIR}")
 install(DIRECTORY library schemas DESTINATION "${PACKAGE_DIR}")
