@@ -2,7 +2,7 @@ package require tcltest
 namespace import ::tcltest::test
 set here [file dirname [file normalize [info script]]]
 lappend auto_path [file dirname $here]
-package require ttrek-web-core 0.2.0
+package require ttrek-web-core 0.2.1
 ::ttrek::web::core::register route-fixture $here
 
 namespace eval ::plan_test {
@@ -86,6 +86,7 @@ test core-invalid {shape, native route syntax, references and binding names are 
         {"ttrek-web-app/1"} {"ttrek-web-api/1"}
         {"type": "boolean"} {"type": "string"}
         {"anyTrue": ["settings.enabled"]} {"anyTrue": ["settings.absent"]}
+        {"anyTrue": ["settings.enabled"]} {"anyTrue": ["settings.landing_page"]}
         {"bind": "config"} {"bind": "object"}
         {"/:id"} {"/:id/:id"}
         {"methods": ["GET"]} {"methods": ["ANY","GET"]}
@@ -95,7 +96,7 @@ test core-invalid {shape, native route syntax, references and binding names are 
         lappend failed [catch {::ttrek::web::core::parse route-fixture [::tjson::json_to_typed $json]}]
     }
     return $failed
-} -result {1 1 1 1 1 1 1}
+} -result {1 1 1 1 1 1 1 1}
 
 test core-handler-pair {mount alias and target form an optional validated pair} -body {
     set results {}

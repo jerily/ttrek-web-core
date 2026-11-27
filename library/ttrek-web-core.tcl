@@ -170,9 +170,11 @@ proc ::ttrek::web::core::parse {package tree} {
     fields [dict get $spec router] {engine S strict BOOL}
     if {[dict get $manifest router engine] ne "tpathexp"} {error "unsupported route engine"}
     dict for {flag input} [lindex [dict get $spec inputs] 1] {
-        fields $input {type S default BOOL summary S}
+        set type [dict get $manifest inputs $flag type]
+        if {$type ni {boolean string}} {error "invalid route input: $flag"}
+        fields $input [list type S default [expr {$type eq "boolean" ? "BOOL" : "S"}] summary S]
         if {![regexp {^(settings|policy)\.[A-Za-z_][A-Za-z_0-9]*$} $flag] ||
-            [dict get $manifest inputs $flag type] ne "boolean" || [dict get $manifest inputs $flag summary] eq {}} {
+            [dict get $manifest inputs $flag summary] eq {}} {
             error "invalid route input: $flag"
         }
     }
@@ -225,7 +227,7 @@ proc ::ttrek::web::core::parse_route {node manifest} {
     if {[dict exists $spec when]} {
         set when [fields [dict get $spec when] {anyTrue L}]
         foreach flag [strings [dict get $when anyTrue]] {
-            if {![dict exists $manifest inputs $flag]} {error "unknown condition on $id: $flag"}
+            if {![dict exists $manifest inputs $flag] || [dict get $manifest inputs $flag type] ne "boolean"} {error "unknown condition on $id: $flag"}
         }
     }
     if {[dict exists $spec access]} {
@@ -265,6 +267,7 @@ proc ::ttrek::web::core::flags {inputs settings policy} {
     set groups [dict create settings $settings policy $policy]
     set flags {}
     dict for {flag input} $inputs {
+        if {[dict get $input type] ne "boolean"} continue
         lassign [split $flag .] group key
         set value [dict get $input default]
         if {[dict exists $groups $group $key]} {set value [dict get $groups $group $key]}
@@ -350,4 +353,4 @@ proc ::ttrek::web::core::install {router plan {handlerWrapper {}}} {
     }
 }
 ::ttrek::web::core::register ttrek-web-core [file dirname [file dirname [file normalize [info script]]]]
-package provide ttrek-web-core 0.2.0
+package provide ttrek-web-core 0.2.1

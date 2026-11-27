@@ -76,15 +76,18 @@
     },
     "inputs": {
       "type": "object",
-      "description": "Boolean settings and policy fields available to route conditions at mount time.",
+      "description": "Mount settings and policy fields. Boolean inputs can be used in route conditions.",
       "propertyNames": {"$ref": "#/$defs/inputName"},
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
         "required": ["type", "default", "summary"],
+        "if": {"properties": {"type": {"const": "boolean"}}},
+        "then": {"properties": {"default": {"type": "boolean"}}},
+        "else": {"properties": {"default": {"type": "string"}}},
         "properties": {
-          "type": {"const": "boolean"},
-          "default": {"type": "boolean"},
+          "type": {"enum": ["boolean", "string"]},
+          "default": {},
           "summary": {"$ref": "#/$defs/text"}
         }
       }
