@@ -8,7 +8,7 @@
     {
       "title": "Installable package",
       "required": ["package", "summary", "mount", "inputs", "router"],
-      "not": {"anyOf": [{"required": ["mounts"]}, {"required": ["service"]}, {"required": ["memberWriteProtectedTables"]}]}
+      "not": {"anyOf": [{"required": ["mounts"]}, {"required": ["service"]}, {"required": ["memberWriteProtectedTables"]}, {"required": ["patchTasks"]}]}
     },
     {
       "title": "Background service",
@@ -29,6 +29,12 @@
     "service": {"const": "background"},
     "summary": {"$ref": "#/$defs/text"},
     "memberWriteProtectedTables": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "patchTasks": {
+      "type": "object",
+      "description": "Private tasks callable within the current hosted app revision.",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_.-]{0,95}$", "not": {"const": "images.resize"}},
+      "additionalProperties": {"type": "string", "pattern": "^::app(?:::[A-Za-z_][A-Za-z0-9_-]*)+$"}
+    },
     "mounts": {
       "type": "array",
       "uniqueItems": true,
