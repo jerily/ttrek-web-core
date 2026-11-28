@@ -41,6 +41,21 @@ A host that initializes a mount lazily can supply a command adapter. The planner
 
 `::ttrek::web::core::options defaults ?key value ...?` merges explicit named options into a defaults dictionary. Unknown keys and unpaired values raise an error.
 
+## HTTP and resource helpers
+
+These commands are available in `::ttrek::web::core` starting with 0.2.3.
+
+| Command | Result |
+| --- | --- |
+| `header request name` | Looks up a header case-insensitively and returns an empty string if absent. |
+| `response status body ?type?` | Builds a response with cache and browser security headers. The default content type is UTF-8 HTML. |
+| `form request ?maximum?` | Parses a URL-encoded request body into a dictionary and rejects duplicate field names. The limit defaults to 32768 characters and applies before optional base64 decoding. |
+| `decode value` | Decodes a single form component, including plus signs and percent-encoded UTF-8. |
+| `read_text filename` | Reads a UTF-8 text resource. |
+| `read_operations filename overrides` | Returns a dictionary mapping operation names to JSON strings. Pass an empty dictionary for the original definitions or map JSON paths to dictionaries of numeric limits. |
+
+Form and decoding errors carry the Tcl error code `{WEB CORE status}`.
+
 ## Build and test
 
 Install tjson 1.0.30 and tpathexp 1.2.0 for the same Tcl ABI as the runtime. Configure with CMake and run CTest before installing.
