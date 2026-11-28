@@ -8,7 +8,13 @@
     {
       "title": "Installable package",
       "required": ["package", "summary", "mount", "inputs", "router"],
-      "not": {"required": ["mounts"]}
+      "not": {"anyOf": [{"required": ["mounts"]}, {"required": ["service"]}, {"required": ["memberWriteProtectedTables"]}]}
+    },
+    {
+      "title": "Background service",
+      "required": ["service", "package", "summary"],
+      "propertyNames": {"enum": ["$schema", "format", "package", "summary", "service", "commands", "callbacks", "routes", "routerMiddleware"]},
+      "properties": {"routes": {"maxItems": 0}, "routerMiddleware": {"maxItems": 0}}
     },
     {
       "title": "Router composition",
@@ -20,15 +26,18 @@
     "$schema": {"type": "string"},
     "format": {"const": "ttrek-web-app/1"},
     "package": {"$ref": "#/$defs/package"},
+    "service": {"const": "background"},
     "summary": {"$ref": "#/$defs/text"},
+    "memberWriteProtectedTables": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
     "mounts": {
       "type": "array",
       "uniqueItems": true,
-      "description": "Ordered package installations. Each mount has a unique package name and prefix.",
+      "description": "Package installations with distinct prefixes. Use an instance name for additional installations of a repeatable package.",
       "items": {
         "type": "object", "additionalProperties": false, "required": ["package", "prefix"],
         "properties": {
           "package": {"$ref": "#/$defs/package"},
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
           "prefix": {"type": "string", "pattern": "^(/|(/[A-Za-z0-9_-]+)+)$"}
         }
       }
@@ -37,8 +46,9 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["command", "prefix", "docs"],
-      "dependentRequired": {"safeInterpCommand": ["safeInterpTarget"], "safeInterpTarget": ["safeInterpCommand"]},
+      "dependentRequired": {"safeInterpCommand": ["safeInterpTarget"], "safeInterpTarget": ["safeInterpCommand"], "safeInterpBinding": ["safeInterpCommand"]},
       "properties": {
+        "safeInterpBinding": {"enum": ["mount", "instances"]},
         "safeInterpCommand": {"type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$"},
         "safeInterpTarget": {"$ref": "#/$defs/procName"},
         "command": {"$ref": "#/$defs/procName"},

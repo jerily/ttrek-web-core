@@ -133,16 +133,36 @@ proc ::ttrek::web::core::validate_docs {kind node} {
 
 # Validate package mount settings and normalize the manifest for planning.
 proc ::ttrek::web::core::parse {package tree} {
-    set spec [fields $tree {format S package S summary S mount M inputs M router M routerMiddleware L routes L} \
-        {commands M callbacks M widgets M $schema S}]
+    set common {format S package S summary S routes L routerMiddleware L}
+    set optional {commands M callbacks M $schema S}
+    set background [expr {[lindex $tree 0] eq "M" && [dict exists [lindex $tree 1] service]}]
+    if {$background} {
+        set spec [fields $tree [dict merge $common {service S}] $optional]
+    } else {
+        set spec [fields $tree [dict merge $common {mount M inputs M router M}] [dict merge $optional {widgets M}]]
+    }
     set manifest [::tjson::typed_to_simple $tree]
     if {[dict get $manifest format] ne "ttrek-web-app/1" || [dict get $manifest package] ne $package ||
         ![regexp {^[a-zA-Z0-9_-]+(::[a-zA-Z0-9_-]+)*$} $package]} {
         error "expected a ttrek-web-app/1 manifest for $package"
     }
-    set mount [fields [dict get $spec mount] {command S prefix M docs S} {safeInterpCommand S safeInterpTarget S}]
+    foreach field {commands callbacks} {
+        if {[dict exists $spec $field]} {validate_docs $field [dict get $spec $field]}
+    }
+    if {$background} {
+        if {[dict get $manifest service] ne "background" || [dict get $manifest summary] eq {} ||
+            [llength [dict get $manifest routes]] || [llength [dict get $manifest routerMiddleware]]} {
+            error "Invalid background service manifest for $package"
+        }
+        return $manifest
+    }
+    set mount [fields [dict get $spec mount] {command S prefix M docs S} {safeInterpCommand S safeInterpTarget S safeInterpBinding S}]
     if {[dict exists $mount safeInterpCommand] != [dict exists $mount safeInterpTarget]} {
         error "safeInterpCommand and safeInterpTarget must be declared together"
+    }
+    if {[dict exists $mount safeInterpBinding] &&
+        (![dict exists $mount safeInterpCommand] || [dict get $manifest mount safeInterpBinding] ni {mount instances})} {
+        error "Invalid safe interpreter binding convention"
     }
     if {[dict exists $mount safeInterpCommand]} {
         if {![regexp {^[a-zA-Z_][a-zA-Z0-9_-]*$} [dict get $manifest mount safeInterpCommand]]} {
@@ -153,9 +173,6 @@ proc ::ttrek::web::core::parse {package tree} {
     command [list L [list [dict get $mount command]]]
     if {[dict get $manifest summary] eq {} || [dict get $manifest mount docs] eq {}} {
         error "expected a package summary and mounting documentation"
-    }
-    foreach field {commands callbacks} {
-        if {[dict exists $spec $field]} {validate_docs $field [dict get $spec $field]}
     }
     if {[dict exists $spec widgets]} {
         dict set manifest widgets [parse_widgets [dict get $spec widgets]]
@@ -353,4 +370,4 @@ proc ::ttrek::web::core::install {router plan {handlerWrapper {}}} {
     }
 }
 ::ttrek::web::core::register ttrek-web-core [file dirname [file dirname [file normalize [info script]]]]
-package provide ttrek-web-core 0.2.1
+package provide ttrek-web-core 0.2.2
