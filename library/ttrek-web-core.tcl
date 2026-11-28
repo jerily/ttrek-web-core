@@ -371,4 +371,4 @@ proc ::ttrek::web::core::install {router plan {handlerWrapper {}}} {
     }
 }
 ::ttrek::web::core::register ttrek-web-core [file dirname [file dirname [file normalize [info script]]]]
-package provide ttrek-web-core 0.2.3
+package provide ttrek-web-core 0.2.4

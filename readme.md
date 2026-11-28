@@ -65,3 +65,7 @@ cmake -S . -B build
 ctest --test-dir build --output-on-failure
 cmake --install build --prefix /path/to/prefix
 ```
+
+## Request-bound CSRF adapter
+
+In 0.2.4, hosts can bind `csrf` to `[list ::ttrek::web::core::csrf_command $provider $request $context]` in a safe interpreter. The child calls `csrf issue` or `csrf verify $token`. The provider receives `operation request context submitted`. An account host supplies `[list ::ttrek::web::user::csrf $auth]`, which owns session lookup, origin checks and MAC verification.

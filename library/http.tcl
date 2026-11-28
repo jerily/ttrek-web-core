@@ -78,3 +78,20 @@ proc ::ttrek::web::core::read_operations {filename overrides} {
 proc ::ttrek::web::core::http_error {status message} {
     return -code error -errorcode [list WEB CORE $status] $message
 }
+
+# Hosts fix the session provider and HTTP request before aliasing this into a child.
+proc ::ttrek::web::core::csrf_command {provider request context operation args} {
+    switch -- $operation {
+        issue {
+            if {[llength $args]} {http_error 400 "Expected csrf issue."}
+            return [{*}$provider issue $request $context {}]
+        }
+        verify {
+            if {[llength $args] != 1} {http_error 400 "Expected csrf verify token."}
+            set submitted [lindex $args 0]
+            if {$submitted eq {} || [string length $submitted] > 256} {return 0}
+            return [{*}$provider verify $request $context $submitted]
+        }
+        default {http_error 400 "Unknown csrf operation."}
+    }
+}
