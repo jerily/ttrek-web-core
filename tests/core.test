@@ -2,7 +2,7 @@ package require tcltest
 namespace import ::tcltest::test
 set here [file dirname [file normalize [info script]]]
 lappend auto_path [file dirname $here]
-package require ttrek-web-core 0.2.1
+package require ttrek-web-core 0.2.3
 ::ttrek::web::core::register route-fixture $here
 
 namespace eval ::plan_test {
@@ -155,6 +155,45 @@ test core-root {equivalent root aliases coalesce and conflicting ones are reject
     dict set rootManifest routes [list $index $slash]
     list [llength [dict get $atRoot routes]] [dict get $atPrefix paths] [catch {::ttrek::web::core::route_plan $rootManifest / {}}]
 } -result {1 {/wiki /wiki/} 1}
+
+test core-http {response defaults and case-insensitive request headers} -body {
+    set result [::ttrek::web::core::response 200 hello]
+    list [dict get $result statusCode] [dict get $result body] \
+        [::ttrek::web::core::header $result CONTENT-TYPE] \
+        [::ttrek::web::core::header $result Referrer-Policy] \
+        [::ttrek::web::core::header $result missing]
+} -result {200 hello {text/html; charset=utf-8} same-origin {}}
+
+test core-form {base64 and form encoding resolve to the original fields} -body {
+    set request [dict create headers {Content-Type {application/x-www-form-urlencoded; charset=UTF-8}} \
+        isBase64Encoded 1 body [binary encode base64 {caf%C3%A9=a+b%2Bc&empty=}]]
+    ::ttrek::web::core::form $request
+} -result {café {a b+c} empty {}}
+
+foreach {type body limit status} {
+    text/plain a=b 3 415
+    application/x-www-form-urlencoded a=b 2 413
+    application/x-www-form-urlencoded a=% 3 400
+    application/x-www-form-urlencoded a=%FF 5 400
+    application/x-www-form-urlencoded a=%00 5 400
+    application/x-www-form-urlencoded a=1&%61=2 9 400
+} {
+    test core-form-error-$body-$limit {form errors carry HTTP status} -body {
+        ::ttrek::web::core::form [dict create headers [list content-type $type] body $body] $limit
+    } -returnCodes error -errorCode [list WEB CORE $status] -match glob -result *
+}
+
+test core-operations {read UTF-8 operation definitions with numeric overrides} -setup {
+    set filename [::tcltest::makeFile {} core-operations.json]
+    set file [open $filename w]
+    try {
+        fconfigure $file -encoding utf-8
+        puts $file {{"edit":{"title":"café","maxLength":10}}}
+    } finally {close $file}
+} -body {
+    set operations [::ttrek::web::core::read_operations $filename [dict create {$.edit} {maxLength 5}]]
+    ::tjson::json_to_simple [dict get $operations edit]
+} -cleanup {::tcltest::removeFile $filename} -result {title café maxLength 5}
 
 set failed $::tcltest::numTests(Failed)
 ::tcltest::cleanupTests
