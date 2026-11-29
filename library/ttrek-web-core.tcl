@@ -181,7 +181,7 @@ proc ::ttrek::web::core::parse {package tree} {
         }
         return $manifest
     }
-    set mount [fields [dict get $spec mount] {command S prefix M docs S}]
+    set mount [fields [dict get $spec mount] {command S prefix M docs S} {editor M}]
     command [list L [list [dict get $mount command]]]
     if {[dict get $manifest summary] eq {} || [dict get $manifest mount docs] eq {}} {
         error "expected a package summary and mounting documentation"
@@ -213,6 +213,19 @@ proc ::ttrek::web::core::parse {package tree} {
             [dict get $manifest inputs $flag summary] eq {}} {
             error "invalid route input: $flag"
         }
+    }
+    if {[dict exists $mount editor]} {
+        set editor [fields [dict get $mount editor] {fileInputs L layoutInput S templates S}]
+        foreach name [strings [dict get $editor fileInputs]] {
+            if {![dict exists $manifest inputs settings.$name] || [dict get $manifest inputs settings.$name type] ne "boolean"} {
+                error "Editor setting $name must name a declared boolean input"
+            }
+        }
+        set layout [lindex [dict get $editor layoutInput] 1]
+        if {![dict exists $manifest inputs settings.$layout] || [dict get $manifest inputs settings.$layout type] ne "string"} {
+            error "Editor layout $layout must name a declared string input"
+        }
+        command [list L [list [dict get $editor templates]]]
     }
     set middleware {}
     foreach node [lindex [dict get $spec routerMiddleware] 1] {
@@ -389,4 +402,4 @@ proc ::ttrek::web::core::install {router plan {handlerWrapper {}}} {
     }
 }
 ::ttrek::web::core::register ttrek-web-core [file dirname [file dirname [file normalize [info script]]]]
-package provide ttrek-web-core 0.2.6
+package provide ttrek-web-core 0.2.7

@@ -2,7 +2,7 @@ package require tcltest
 namespace import ::tcltest::test
 set here [file dirname [file normalize [info script]]]
 lappend auto_path [file dirname $here]
-package require ttrek-web-core 0.2.6
+package require ttrek-web-core 0.2.7
 ::ttrek::web::core::register route-fixture $here
 
 namespace eval ::plan_test {
@@ -69,6 +69,22 @@ test core-collision {a reserved path collision aborts before middleware installa
 
 set channel [open [file join $here app.json]]
 try {set source [read $channel]} finally {close $channel}
+
+test core-editor {editor integrations reference typed package inputs and a trusted template procedure} -body {
+    set json [string map [list {"docs": "readme.md"} {"docs": "readme.md",
+        "editor": {"fileInputs":["enabled"],"layoutInput":"landing_page","templates":"::plan_test::templates"}}] $source]
+    set api [::ttrek::web::core::parse route-fixture [::tjson::json_to_typed $json]]
+    set result [list [dict get $api mount editor layoutInput]]
+    foreach {from to} {
+        {["enabled"]} {["missing"]}
+        {"layoutInput":"landing_page"} {"layoutInput":"enabled"}
+        {"::plan_test::templates"} {"load templates"}
+    } {
+        set invalid [string map [list $from $to] $json]
+        lappend result [catch {::ttrek::web::core::parse route-fixture [::tjson::json_to_typed $invalid]}]
+    }
+    set result
+} -result {landing_page 1 1 1}
 
 test core-literal {adapter can distinguish literal words from opaque binding positions} -body {
     set json [string map [list {"::plan_test::item", {"bind": "config"}} \
