@@ -80,7 +80,7 @@ proc ::ttrek::web::core::http_error {status message} {
 }
 
 # Hosts fix the session provider and HTTP request before aliasing this into a child.
-proc ::ttrek::web::core::csrf_command {provider request context operation args} {
+proc ::ttrek::web::core::safe_interp_csrf {provider request context operation args} {
     switch -- $operation {
         issue {
             if {[llength $args]} {http_error 400 "Expected csrf issue."}
