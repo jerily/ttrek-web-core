@@ -1,5 +1,5 @@
 package require Tcl
-package require tjson
+package require tjson 1.0.30
 package require tpathexp
 
 namespace eval ::ttrek::web::core {
@@ -9,6 +9,7 @@ namespace eval ::ttrek::web::core {
 }
 source [file join [file dirname [info script]] widgets.tcl]
 source [file join [file dirname [info script]] http.tcl]
+source [file join [file dirname [info script]] json.tcl]
 
 # Merge named options into their declared defaults.
 proc ::ttrek::web::core::options {defaults args} {
@@ -378,4 +379,4 @@ proc ::ttrek::web::core::install {router plan {handlerWrapper {}}} {
     }
 }
 ::ttrek::web::core::register ttrek-web-core [file dirname [file dirname [file normalize [info script]]]]
-package provide ttrek-web-core 0.2.4
+package provide ttrek-web-core 0.2.5
