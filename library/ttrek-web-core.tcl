@@ -189,8 +189,15 @@ proc ::ttrek::web::core::parse {package tree} {
     if {[dict get $manifest router engine] ne "tpathexp"} {error "unsupported route engine"}
     dict for {flag input} [lindex [dict get $spec inputs] 1] {
         set type [dict get $manifest inputs $flag type]
-        if {$type ni {boolean string}} {error "invalid route input: $flag"}
-        fields $input [list type S default [expr {$type eq "boolean" ? "BOOL" : "S"}] summary S]
+        switch -- $type {
+            boolean {fields $input {type S default BOOL summary S}}
+            string {fields $input {type S default S summary S}}
+            integer {
+                fields $input {type S default N summary S} {minimum N maximum N}
+                validate_integer_bounds $flag [dict get $manifest inputs $flag]
+            }
+            default {error "invalid route input: $flag"}
+        }
         if {![regexp {^(settings|policy)\.[A-Za-z_][A-Za-z_0-9]*$} $flag] ||
             [dict get $manifest inputs $flag summary] eq {}} {
             error "invalid route input: $flag"

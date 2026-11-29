@@ -98,12 +98,20 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["type", "default", "summary"],
-        "if": {"properties": {"type": {"const": "boolean"}}},
-        "then": {"properties": {"default": {"type": "boolean"}}},
-        "else": {"properties": {"default": {"type": "string"}}},
+        "oneOf": [
+          {"properties": {"type": {"const": "boolean"}, "default": {"type": "boolean"}}},
+          {"properties": {"type": {"const": "string"}, "default": {"type": "string"}}},
+          {"properties": {"type": {"const": "integer"}, "default": {"type": "integer"}}}
+        ],
+        "dependentSchemas": {
+          "minimum": {"properties": {"type": {"const": "integer"}}},
+          "maximum": {"properties": {"type": {"const": "integer"}}}
+        },
         "properties": {
-          "type": {"enum": ["boolean", "string"]},
+          "type": {},
           "default": {},
+          "minimum": {"type": "integer"},
+          "maximum": {"type": "integer"},
           "summary": {"$ref": "#/$defs/text"}
         }
       }

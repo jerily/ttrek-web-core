@@ -15,6 +15,18 @@ proc ::ttrek::web::core::widget_name {value} {
     return $value
 }
 
+proc ::ttrek::web::core::validate_integer_bounds {name property} {
+    foreach key {default minimum maximum} {
+        if {[dict exists $property $key] && ![regexp {^-?(0|[1-9][0-9]*)$} [dict get $property $key]]} {
+            error "expected integer $key for $name"
+        }
+    }
+    foreach {low high} {minimum maximum minimum default default maximum} {
+        if {[dict exists $property $low] && [dict exists $property $high] &&
+            [dict get $property $low] > [dict get $property $high]} {error "invalid bounds for $name"}
+    }
+}
+
 # A property is required unless its declaration supplies a default.
 proc ::ttrek::web::core::widget_properties {node} {
     set result {}
@@ -25,15 +37,7 @@ proc ::ttrek::web::core::widget_properties {node} {
             string {fields $declaration {type S} {default S}}
             integer {
                 fields $declaration {type S} {default N minimum N maximum N}
-                foreach key {default minimum maximum} {
-                    if {[dict exists $property $key] && ![regexp {^-?(0|[1-9][0-9]*)$} [dict get $property $key]]} {
-                        error "expected integer $key for $name"
-                    }
-                }
-                foreach {low high} {minimum maximum minimum default default maximum} {
-                    if {[dict exists $property $low] && [dict exists $property $high] &&
-                        [dict get $property $low] > [dict get $property $high]} {error "invalid bounds for $name"}
-                }
+                validate_integer_bounds $name $property
             }
             default {error "invalid widget property type for $name"}
         }
