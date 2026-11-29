@@ -73,7 +73,16 @@
             "allowRoot": {"type": "boolean"}
           }
         },
-        "docs": {"$ref": "#/$defs/text"}
+        "docs": {"$ref": "#/$defs/text"},
+        "editor": {
+          "type": "object", "additionalProperties": false,
+          "required": ["fileInputs", "layoutInput", "templates"],
+          "properties": {
+            "fileInputs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+            "layoutInput": {"$ref": "#/$defs/text"},
+            "templates": {"$ref": "#/$defs/procName"}
+          }
+        }
       }
     },
     "widgets": {
