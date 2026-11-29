@@ -196,7 +196,7 @@ test core-operations {read UTF-8 operation definitions with numeric overrides} -
 } -cleanup {::tcltest::removeFile $filename} -result {title café maxLength 5}
 
 test csrf-command {only the host binds the provider, request and session context} -body {
-    set binding [list ::ttrek::web::core::csrf_command list request context]
+    set binding [list ::ttrek::web::core::safe_interp_csrf list request context]
     list [{*}$binding issue] [{*}$binding verify token] [{*}$binding verify {}] \
         [catch {{*}$binding issue other}] [catch {{*}$binding verify}] [catch {{*}$binding verify token other}] [catch {{*}$binding unknown}]
 } -result {{issue request context {}} {verify request context token} 0 1 1 1 1}
@@ -206,7 +206,7 @@ test json-parse-limits {both parsers require one bounded, complete JSON value} -
     set deep [string repeat {[} 33][string repeat {]} 33]
     foreach operation {json_to_simple json_to_typed} {
         foreach text [list {} {true false} {{"k":1,"k":2}} $oversized $deep] {
-            if {![catch {::ttrek::web::core::json_command $operation $text} message options]} {
+            if {![catch {::ttrek::web::core::safe_interp_json $operation $text} message options]} {
                 error "$operation accepted invalid input"
             }
             if {[dict get $options -errorcode] ne {TJSON STRICT}} {error $message}
@@ -218,11 +218,11 @@ test json-encode-limits {serialization checks the typed shape, numbers, encoded 
     set deep {N null}
     for {set i 0} {$i < 33} {incr i} {set deep [list L [list $deep]]}
     foreach node [list {N 01} {String foo} {M {missing}} {L {{S}}} [list S [string repeat é 524288]] $deep] {
-        if {![catch {::ttrek::web::core::json_command typed_to_json $node}]} {
+        if {![catch {::ttrek::web::core::safe_interp_json typed_to_json $node}]} {
             error "accepted invalid typed node"
         }
     }
-    ::ttrek::web::core::json_command typed_to_json {S ok}
+    ::ttrek::web::core::safe_interp_json typed_to_json {S ok}
 } -result {"ok"}
 
 set failed $::tcltest::numTests(Failed)

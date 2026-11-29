@@ -1,5 +1,5 @@
 # The safe interpreter supplies one value and an exact conversion name.
-proc ::ttrek::web::core::json_command {subcommand value} {
+proc ::ttrek::web::core::safe_interp_json {subcommand value} {
     switch -- $subcommand {
         json_to_simple - json_to_typed {
             set node [::tjson::json_to_typed -maxbytes 1048576 -maxdepth 32 $value]

@@ -68,8 +68,8 @@ cmake --install build --prefix /path/to/prefix
 
 ## Request-bound CSRF adapter
 
-In 0.2.4, hosts can bind `csrf` to `[list ::ttrek::web::core::csrf_command $provider $request $context]` in a safe interpreter. The child calls `csrf issue` or `csrf verify $token`. The provider receives `operation request context submitted`. An account host supplies `[list ::ttrek::web::user::csrf $auth]`, which owns session lookup, origin checks and MAC verification.
+Hosts can bind `csrf` to `[list ::ttrek::web::core::safe_interp_csrf $provider $request $context]` in a safe interpreter. The child calls `csrf issue` or `csrf verify $token`. The provider receives `operation request context submitted`. An account host supplies `[list ::ttrek::web::user::csrf $auth]`, which owns session lookup, origin checks and MAC verification.
 
 ## Safe JSON conversions
 
-Hosts can alias `json` to `::ttrek::web::core::json_command` starting in 0.2.5. The child can call `json json_to_simple $text`, `json json_to_typed $text` or `json typed_to_json $node`. Parsing and serialization enforce a 1 MiB UTF-8 document limit and a nesting limit of 32.
+Hosts can alias `json` to `::ttrek::web::core::safe_interp_json` starting in 0.2.5. The child can call `json json_to_simple $text`, `json json_to_typed $text` or `json typed_to_json $node`. Parsing and serialization enforce a 1 MiB UTF-8 document limit and a nesting limit of 32.
