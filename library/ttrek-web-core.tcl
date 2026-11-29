@@ -133,10 +133,32 @@ proc ::ttrek::web::core::validate_docs {kind node} {
     }
 }
 
+# Check the public child alias and the fully qualified host implementation.
+proc ::ttrek::web::core::validate_safe_interp {package spec} {
+    if {![dict exists $spec safeInterp]} {
+        if {[string match ttrek-web-* $package] && $package ni {ttrek-web-core ttrek-web-adapters ttrek-web-widgets ttrek-web-host}} {
+            error "$package requires a safeInterp declaration"
+        }
+        return
+    }
+    set fields [fields [dict get $spec safeInterp] {command S target S} {binding S}]
+    if {![regexp {^[A-Za-z_][A-Za-z0-9_-]*$} [lindex [dict get $fields command] 1]]} {
+        error "safeInterp.command must be a simple Tcl command name"
+    }
+    set target [dict get $fields target]
+    command [list L [list $target]]
+    if {![regexp {^safe_interp_[A-Za-z0-9_-]+$} [namespace tail [lindex $target 1]]]} {
+        error "safeInterp.target must name a safe_interp_ procedure"
+    }
+    if {[dict exists $fields binding] && [lindex [dict get $fields binding] 1] ni {mount instances}} {
+        error "Invalid safe interpreter binding convention"
+    }
+}
+
 # Validate package mount settings and normalize the manifest for planning.
 proc ::ttrek::web::core::parse {package tree} {
     set common {format S package S summary S routes L routerMiddleware L}
-    set optional {commands M callbacks M $schema S}
+    set optional {commands M callbacks M $schema S safeInterp M}
     set background [expr {[lindex $tree 0] eq "M" && [dict exists [lindex $tree 1] service]}]
     if {$background} {
         set spec [fields $tree [dict merge $common {service S}] $optional]
@@ -148,6 +170,7 @@ proc ::ttrek::web::core::parse {package tree} {
         ![regexp {^[a-zA-Z0-9_-]+(::[a-zA-Z0-9_-]+)*$} $package]} {
         error "expected a ttrek-web-app/1 manifest for $package"
     }
+    validate_safe_interp $package $spec
     foreach field {commands callbacks} {
         if {[dict exists $spec $field]} {validate_docs $field [dict get $spec $field]}
     }
@@ -158,20 +181,7 @@ proc ::ttrek::web::core::parse {package tree} {
         }
         return $manifest
     }
-    set mount [fields [dict get $spec mount] {command S prefix M docs S} {safeInterpCommand S safeInterpTarget S safeInterpBinding S}]
-    if {[dict exists $mount safeInterpCommand] != [dict exists $mount safeInterpTarget]} {
-        error "safeInterpCommand and safeInterpTarget must be declared together"
-    }
-    if {[dict exists $mount safeInterpBinding] &&
-        (![dict exists $mount safeInterpCommand] || [dict get $manifest mount safeInterpBinding] ni {mount instances})} {
-        error "Invalid safe interpreter binding convention"
-    }
-    if {[dict exists $mount safeInterpCommand]} {
-        if {![regexp {^[a-zA-Z_][a-zA-Z0-9_-]*$} [dict get $manifest mount safeInterpCommand]]} {
-            error "expected a simple handler command name"
-        }
-        command [list L [list [dict get $mount safeInterpTarget]]]
-    }
+    set mount [fields [dict get $spec mount] {command S prefix M docs S}]
     command [list L [list [dict get $mount command]]]
     if {[dict get $manifest summary] eq {} || [dict get $manifest mount docs] eq {}} {
         error "expected a package summary and mounting documentation"
@@ -379,4 +389,4 @@ proc ::ttrek::web::core::install {router plan {handlerWrapper {}}} {
     }
 }
 ::ttrek::web::core::register ttrek-web-core [file dirname [file dirname [file normalize [info script]]]]
-package provide ttrek-web-core 0.2.5
+package provide ttrek-web-core 0.2.6

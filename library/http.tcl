@@ -95,3 +95,16 @@ proc ::ttrek::web::core::safe_interp_csrf {provider request context operation ar
         default {http_error 400 "Unknown csrf operation."}
     }
 }
+
+# Build a form submission while retaining the host's session, method, origin and context.
+proc ::ttrek::web::core::handler_form {request fields} {
+    if {[dict get $request method] ne "POST"} {throw {TTREK DATA 403} "A writable POST is required."}
+    package require http
+    dict for {key value} [dict getdef $request headers {}] {
+        if {[string equal -nocase $key content-type]} {dict unset request headers $key}
+    }
+    dict set request headers content-type application/x-www-form-urlencoded
+    dict set request body [::http::formatQuery {*}$fields]
+    dict set request isBase64Encoded false
+    return $request
+}

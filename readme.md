@@ -73,3 +73,17 @@ Hosts can bind `csrf` to `[list ::ttrek::web::core::safe_interp_csrf $provider $
 ## Safe JSON conversions
 
 Hosts can alias `json` to `::ttrek::web::core::safe_interp_json` starting in 0.2.5. The child can call `json json_to_simple $text`, `json json_to_typed $text` or `json typed_to_json $node`. Parsing and serialization enforce a 1 MiB UTF-8 document limit and a nesting limit of 32.
+
+## Safe interpreter commands
+
+Application packages declare one public command and a fully qualified Tcl target at the top level of `app.json`. The last component of the target name starts with `safe_interp_`. The optional binding is `mount` (the default) or `instances`. A background service such as patch declares the same object and receives its grant from the host.
+
+```json
+"safeInterp": {
+  "command": "email",
+  "target": "::ttrek::web::mail::safe_interp_email",
+  "binding": "instances"
+}
+```
+
+Publish the target through the package’s `::handler` Tcl package. For instance bindings, a companion named `<target>_sample` supplies a disposable preview service.

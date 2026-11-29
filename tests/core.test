@@ -2,7 +2,7 @@ package require tcltest
 namespace import ::tcltest::test
 set here [file dirname [file normalize [info script]]]
 lappend auto_path [file dirname $here]
-package require ttrek-web-core 0.2.5
+package require ttrek-web-core 0.2.6
 ::ttrek::web::core::register route-fixture $here
 
 namespace eval ::plan_test {
@@ -98,21 +98,39 @@ test core-invalid {shape, native route syntax, references and binding names are 
     return $failed
 } -result {1 1 1 1 1 1 1 1}
 
-test core-handler-pair {mount alias and target form an optional validated pair} -body {
+test core-handler-pair {package alias and target form an optional validated pair} -body {
     set results {}
     foreach declaration {
         {}
-        {"safeInterpCommand":"accounts","safeInterpTarget":"::test::accounts",}
-        {"safeInterpCommand":"accounts",}
-        {"safeInterpTarget":"::test::accounts",}
-        {"safeInterpCommand":"::accounts","safeInterpTarget":"::test::accounts",}
-        {"safeInterpCommand":"accounts","safeInterpTarget":"accounts",}
+        {"safeInterp":{"command":"accounts","target":"::test::safe_interp_accounts"},}
+        {"safeInterp":{"command":"accounts","target":"::test::accounts"},}
+        {"safeInterp":{"command":"accounts"},}
+        {"safeInterp":{"target":"::test::safe_interp_accounts"},}
+        {"safeInterp":{"command":"::accounts","target":"::test::safe_interp_accounts"},}
+        {"safeInterp":{"command":"accounts","target":"accounts"},}
+        {"safeInterp":{"command":"accounts","target":"::test::safe_interp_accounts","binding":"invalid"},}
+        {"safeInterp":{"binding":"instances"},}
     } {
-        set json [string map [list {"docs":} "$declaration\"docs\":"] $source]
+        set json [string map [list {"mount":} "$declaration\"mount\":"] $source]
         lappend results [catch {::ttrek::web::core::parse route-fixture [::tjson::json_to_typed $json]}]
     }
     return $results
-} -result {0 0 1 1 1 1}
+} -result {0 0 1 1 1 1 1 1 1}
+
+test core-safe-interp-placement {feature packages require the top-level object and reject former mount fields} -body {
+    lassign [::tjson::json_to_typed $source] type spec
+    dict set spec package {S ttrek-web-fixture}
+    set declaration {M {command {S feature} target {S ::demo::safe_interp_feature}}}
+    set results [list [catch {::ttrek::web::core::parse ttrek-web-fixture [list M $spec]}]]
+    dict set spec safeInterp $declaration
+    lappend results [catch {::ttrek::web::core::parse ttrek-web-fixture [list M $spec]}]
+    lassign [dict get $spec mount] type mount
+    foreach {field value} [list safeInterp $declaration safeInterpCommand {S feature} safeInterpTarget {S ::demo::safe_interp_feature} safeInterpBinding {S instances}] {
+        dict set spec mount [list M [dict replace $mount $field $value]]
+        lappend results [catch {::ttrek::web::core::parse ttrek-web-fixture [list M $spec]}]
+    }
+    set results
+} -result {1 0 1 1 1 1}
 
 test core-widgets {qualified names, access and bound provider commands come from optional metadata} -body {
     set widgets {{"namespace":"garden","elements":{"beds":{"template":"shared/beds.html.jinja",
