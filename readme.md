@@ -16,7 +16,7 @@ package ifneeded ttrek-web-forum::manifest 1.0.0 [list apply {{dir} {
 
 `::ttrek::web::core::directory package` returns the registered package directory. Use `[file join [::ttrek::web::core::directory ttrek-web-core] schemas app-v1.json]` to locate the installed schema. `::ttrek::web::core::manifest package` reads and caches its validated package manifest in the interpreter. Pass that value to the route planner. Configuration and bound handlers belong to each individual mount.
 
-A composition can attach a `settings` object to an individual entry in `mounts`. Call `::ttrek::web::core::mount_settings $package $node` with its typed tjson object to decode the supplied settings. The procedure accepts the package's declared `settings.*` inputs, checks the JSON types and integer bounds, and returns the supplied values in a Tcl dictionary. The package applies defaults and validates combinations when it mounts.
+A composition can attach a `settings` object to a named entry in `mounts`. Call `::ttrek::web::core::mount_settings $package $node` with its typed tjson object to decode the supplied settings. The procedure accepts the package's declared `settings.*` inputs, checks the JSON types and integer bounds, and returns the supplied values in a Tcl dictionary. Use `::ttrek::web::core::mount_ini_settings $package $values` to decode INI overrides against the same declarations. In composed apps the INI section is `[mount@id]`, where `id` is the mount’s explicit, app-wide unique ID. Merge only its supplied values over that mount’s manifest settings. Unnamed mounts use package defaults. The package applies defaults and validates combinations when it mounts.
 
 ## Content editors
 

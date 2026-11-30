@@ -46,12 +46,13 @@
     "mounts": {
       "type": "array",
       "uniqueItems": true,
-      "description": "Package installations with distinct prefixes. Use an instance name for additional installations of a repeatable package.",
+      "description": "Package installations with distinct prefixes. Give each configurable mount an ID that is unique within the app.",
       "items": {
         "type": "object", "additionalProperties": false, "required": ["package", "prefix"],
+        "dependentRequired": {"settings": ["id"]},
         "properties": {
           "package": {"$ref": "#/$defs/package"},
-          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$", "not": {"const": "default"}},
           "prefix": {"type": "string", "pattern": "^(/|(/[A-Za-z0-9_-]+)+)$"},
           "settings": {
             "type": "object",
