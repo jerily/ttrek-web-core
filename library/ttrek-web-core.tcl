@@ -315,16 +315,33 @@ proc ::ttrek::web::core::bind_hooks {layer config adapter} {
 proc ::ttrek::web::core::mount_settings {package node} {
     lassign $node tag entries
     if {$tag ne "M"} {error "$package mount settings must be an object"}
+    decode_mount_settings $package $entries json
+}
+
+# INI values are literal text. The package declares the type for each key.
+proc ::ttrek::web::core::mount_ini_settings {package values} {
+    decode_mount_settings $package $values ini
+}
+
+proc ::ttrek::web::core::decode_mount_settings {package entries format} {
     set inputs [dict get [manifest $package] inputs]
     set result {}
     dict for {key value} $entries {
         if {![dict exists $inputs settings.$key]} {error "Unknown $package mount setting: $key"}
         set input [dict get $inputs settings.$key]
         set type [dict get $input type]
-        lassign $value tag literal
-        if {$tag ne [dict get {boolean BOOL integer N string S} $type]} {error "$package setting $key requires a JSON $type"}
-        if {$type eq "integer"} {validate_integer_bounds $key [dict replace $input default $literal]}
-        dict set result $key $literal
+        if {$format eq "json"} {
+            lassign $value tag value
+            if {$tag ne [dict get {boolean BOOL integer N string S} $type]} {error "$package setting $key requires a JSON $type"}
+        } elseif {$type eq "boolean"} {
+            switch -nocase -- $value {
+                1 - true - yes - on {set value 1}
+                0 - false - no - off {set value 0}
+                default {error "$package setting $key requires a boolean"}
+            }
+        }
+        if {$type eq "integer"} {validate_integer_bounds $key [dict replace $input default $value]}
+        dict set result $key $value
     }
     return $result
 }
@@ -420,4 +437,4 @@ proc ::ttrek::web::core::install {router plan {handlerWrapper {}}} {
     }
 }
 ::ttrek::web::core::register ttrek-web-core [file dirname [file dirname [file normalize [info script]]]]
-package provide ttrek-web-core 0.2.8
+package provide ttrek-web-core 0.2.9

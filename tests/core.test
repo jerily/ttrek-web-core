@@ -2,7 +2,7 @@ package require tcltest
 namespace import ::tcltest::test
 set here [file dirname [file normalize [info script]]]
 lappend auto_path [file dirname $here]
-package require ttrek-web-core 0.2.8
+package require ttrek-web-core 0.2.9
 ::ttrek::web::core::register route-fixture $here
 
 namespace eval ::plan_test {
@@ -44,6 +44,15 @@ test core-instance-settings {public instance settings enforce declared names, JS
     }
     list $config $errors
 } -result {{landing_page /home count 0 enabled 1} {1 1 1 1 1 1 1}}
+
+test core-ini-settings {decode only public, typed literal overrides} -body {
+    set values [::ttrek::web::core::mount_ini_settings route-fixture {count 5 enabled OFF landing_page {/pages?a=b}}]
+    set errors {}
+    foreach invalid {{unknown key} {enabled tru} {count 1.5} {count 12} {count {}}} {
+        lappend errors [catch {::ttrek::web::core::mount_ini_settings route-fixture $invalid}]
+    }
+    list $values $errors
+} -result {{count 5 enabled 0 landing_page /pages?a=b} {1 1 1 1 1}}
 
 test core-options {only recognized name/value options are accepted} -body {
     list [::ttrek::web::core::options {-a 1 -b 2} -b 3] [catch {::ttrek::web::core::options {-a 1} -b 2}] \
