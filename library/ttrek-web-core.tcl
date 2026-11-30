@@ -311,6 +311,24 @@ proc ::ttrek::web::core::bind_hooks {layer config adapter} {
     return $result
 }
 
+# Decode a composition mount's typed JSON settings against its installed package.
+proc ::ttrek::web::core::mount_settings {package node} {
+    lassign $node tag entries
+    if {$tag ne "M"} {error "$package mount settings must be an object"}
+    set inputs [dict get [manifest $package] inputs]
+    set result {}
+    dict for {key value} $entries {
+        if {![dict exists $inputs settings.$key]} {error "Unknown $package mount setting: $key"}
+        set input [dict get $inputs settings.$key]
+        set type [dict get $input type]
+        lassign $value tag literal
+        if {$tag ne [dict get {boolean BOOL integer N string S} $type]} {error "$package setting $key requires a JSON $type"}
+        if {$type eq "integer"} {validate_integer_bounds $key [dict replace $input default $literal]}
+        dict set result $key $literal
+    }
+    return $result
+}
+
 # Resolve all mount conditions with their defaults and validate supplied booleans.
 proc ::ttrek::web::core::flags {inputs settings policy} {
     set groups [dict create settings $settings policy $policy]
@@ -402,4 +420,4 @@ proc ::ttrek::web::core::install {router plan {handlerWrapper {}}} {
     }
 }
 ::ttrek::web::core::register ttrek-web-core [file dirname [file dirname [file normalize [info script]]]]
-package provide ttrek-web-core 0.2.7
+package provide ttrek-web-core 0.2.8
