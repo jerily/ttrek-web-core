@@ -16,6 +16,8 @@ package ifneeded ttrek-web-forum::manifest 1.0.0 [list apply {{dir} {
 
 `::ttrek::web::core::directory package` returns the registered package directory. Use `[file join [::ttrek::web::core::directory ttrek-web-core] schemas app-v1.json]` to locate the installed schema. `::ttrek::web::core::manifest package` reads and caches its validated package manifest in the interpreter. Pass that value to the route planner. Configuration and bound handlers belong to each individual mount.
 
+A composition can attach a `settings` object to an individual entry in `mounts`. Call `::ttrek::web::core::mount_settings $package $node` with its typed tjson object to decode the supplied settings. The procedure accepts the package's declared `settings.*` inputs, checks the JSON types and integer bounds, and returns the supplied values in a Tcl dictionary. The package applies defaults and validates combinations when it mounts.
+
 ## Content editors
 
 An installed package may declare `mount.editor` to connect its writing forms to a direct child file library. `fileInputs` lists the declared boolean settings that require that library when explicitly enabled. `layoutInput` names the declared string setting for a project master template. `templates` names a no-argument procedure returning the package’s built-in Jinja templates. The host can validate a selected layout before mounting the package. Standalone file libraries can use any available prefix.

@@ -10,7 +10,8 @@
   "commands": {},
   "inputs": {
     "settings.landing_page": {"type": "string", "default": "", "summary": "Landing page after sign-in."},
-    "settings.enabled": {"type": "boolean", "default": false, "summary": "Mount the item route."}
+    "settings.enabled": {"type": "boolean", "default": false, "summary": "Mount the item route."},
+    "settings.count": {"type": "integer", "default": 1, "minimum": 0, "maximum": 10, "summary": "Item count."}
   },
   "router": {"engine": "tpathexp", "strict": true},
   "routerMiddleware": [
