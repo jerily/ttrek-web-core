@@ -8,7 +8,7 @@ Install the manifest alongside the package index. Give the metadata package the 
 
 ```tcl
 package ifneeded ttrek-web-forum::manifest 1.0.0 [list apply {{dir} {
-    package require ttrek-web-core 0.2.1
+    package require ttrek-web-core 0.2.10
     ::ttrek::web::core::register ttrek-web-forum $dir
     package provide ttrek-web-forum::manifest 1.0.0
 }} $dir]
@@ -33,7 +33,7 @@ The same `signedIn` and `permission` rules apply to routes and widgets. [Manifes
 ## Install routes
 
 ```tcl
-package require ttrek-web-core 0.2.1
+package require ttrek-web-core 0.2.10
 set manifest [::ttrek::web::core::manifest ttrek-web-forum]
 set plan [::ttrek::web::core::route_plan $manifest /discuss $config]
 ::ttrek::web::core::install $router $plan

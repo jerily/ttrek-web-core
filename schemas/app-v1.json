@@ -8,7 +8,7 @@
     {
       "title": "Installable package",
       "required": ["package", "summary", "mount", "inputs", "router"],
-      "not": {"anyOf": [{"required": ["mounts"]}, {"required": ["service"]}, {"required": ["memberWriteProtectedTables"]}, {"required": ["patchTasks"]}]}
+      "not": {"anyOf": [{"required": ["mounts"]}, {"required": ["service"]}, {"required": ["memberWriteProtectedTables"]}, {"required": ["patchTasks"]}, {"required": ["layoutContexts"]}]}
     },
     {
       "title": "Background service",
@@ -37,6 +37,12 @@
     },
     "summary": {"$ref": "#/$defs/text"},
     "memberWriteProtectedTables": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "layoutContexts": {
+      "type": "object",
+      "description": "App-owned layout templates and their safe context procedures taking request, params and user.",
+      "propertyNames": {"pattern": "^([A-Za-z0-9_-]+/)*layout-[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*\\.jinja$"},
+      "additionalProperties": {"type": "string", "pattern": "^::app(?:::[A-Za-z_][A-Za-z0-9_-]*)+$"}
+    },
     "patchTasks": {
       "type": "object",
       "description": "Private tasks callable within the current hosted app revision.",

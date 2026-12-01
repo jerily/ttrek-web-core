@@ -108,3 +108,17 @@ proc ::ttrek::web::core::handler_form {request fields} {
     dict set request isBase64Encoded false
     return $request
 }
+
+# Bind request arguments without evaluating a provider on redirects or assets.
+proc ::ttrek::web::core::bind_layout_context {config request context} {
+    if {[dict getdef $config -layout-context {}] ne {}} {
+        dict lappend config -layout-context $request $context
+    }
+    return $config
+}
+
+# Merge a mount's trusted presentation callback only at a full-page render.
+proc ::ttrek::web::core::layout_fields {fields callback args} {
+    if {$callback eq {}} {return $fields}
+    dict merge $fields [{*}$callback {*}$args]
+}
