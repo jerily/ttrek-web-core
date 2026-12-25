@@ -1,0 +1,16 @@
+{
+  "entries": [
+    {"key": "a_writable_post_is_required", "translations": {"en": "A writable POST is required."}},
+    {"key": "duplicate_form_field", "translations": {"en": "Duplicate form field."}},
+    {"key": "expected_csrf_issue", "translations": {"en": "Expected csrf issue."}},
+    {"key": "expected_csrf_verify_token", "translations": {"en": "Expected csrf verify token."}},
+    {"key": "form_too_large", "translations": {"en": "Form too large."}},
+    {"key": "invalid_body", "translations": {"en": "Invalid body."}},
+    {"key": "invalid_form_field", "translations": {"en": "Invalid form field."}},
+    {"key": "invalid_percent_encoding", "translations": {"en": "Invalid percent encoding."}},
+    {"key": "invalid_utf_8_form", "translations": {"en": "Invalid UTF-8 form."}},
+    {"key": "missing_form_body", "translations": {"en": "Missing form body."}},
+    {"key": "unknown_csrf_operation", "translations": {"en": "Unknown csrf operation."}},
+    {"key": "use_url_encoded_form_data", "translations": {"en": "Use URL-encoded form data."}}
+  ]
+}

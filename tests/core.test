@@ -1,0 +1,533 @@
+package require tcltest
+namespace import ::tcltest::test
+set here [file dirname [file normalize [info script]]]
+lappend auto_path [file dirname $here]
+package require ttrek-web-core 0.3.4
+::ttrek::web::core::register route-fixture $here
+
+namespace eval ::plan_test {
+    variable events {}
+    variable config {key {a dictionary with spaces}}
+}
+
+# Record the enter order and return the request.
+proc ::plan_test::enter {label context request} {
+    variable events
+    lappend events [list enter $label]
+    return $request
+}
+
+# Record the reverse unwind order and return the response.
+proc ::plan_test::leave {label context request response} {
+    variable events
+    lappend events [list leave $label]
+    return $response
+}
+
+# Echo the bound mount, parameter, and literal command word.
+proc ::plan_test::item {config request context params} {
+    dict create statusCode 200 body [list $config [dict get $params id]]
+}
+
+# Preserve the binding indices for inspection by a lazy host.
+proc ::plan_test::defer {command indices} {
+    list ::plan_test::later $command $indices
+}
+
+set manifest [::ttrek::web::core::manifest route-fixture]
+test core-instance-settings {public instance settings enforce declared names, JSON types and bounds} -body {
+    set config [::ttrek::web::core::mount_settings route-fixture {M {landing_page {S /home} count {N 0} enabled {BOOL 1}}}]
+    set errors {}
+    foreach node {{S text} {M {missing {S x}}} {M {count {S 2}}} {M {count {N null}}}
+                  {M {enabled {N 0}}} {M {count {N 11}}} {M {landing_page {L {}}}}} {
+        lappend errors [catch {::ttrek::web::core::mount_settings route-fixture $node}]
+    }
+    list $config $errors
+} -result {{landing_page /home count 0 enabled 1} {1 1 1 1 1 1 1}}
+
+test core-ini-settings {decode only public, typed literal overrides} -body {
+    set values [::ttrek::web::core::mount_ini_settings route-fixture {count 5 enabled OFF landing_page {/pages?a=b}}]
+    set errors {}
+    foreach invalid {{unknown key} {enabled tru} {count 1.5} {count 12} {count {}}} {
+        lappend errors [catch {::ttrek::web::core::mount_ini_settings route-fixture $invalid}]
+    }
+    list $values $errors
+} -result {{count 5 enabled 0 landing_page /pages?a=b} {1 1 1 1 1}}
+
+test core-options {only recognized name/value options are accepted} -body {
+    list [::ttrek::web::core::options {-a 1 -b 2} -b 3] [catch {::ttrek::web::core::options {-a 1} -b 2}] \
+        [catch {::ttrek::web::core::options {-a 1} -a}]
+} -result {{-a 1 -b 3} 1 1}
+
+test core-native {bind the configuration as one argument and install hooks in order} -setup {
+    set router [::tpathexp::router]
+    set ::plan_test::events {}
+} -body {
+    set plan [::ttrek::web::core::route_plan $manifest /work/ $::plan_test::config {enabled true}]
+    ::ttrek::web::core::install $router $plan
+    set response [$router dispatch {method GET path /work/123} context]
+    list [dict get $response body] $::plan_test::events
+} -cleanup {$router destroy} -result [list [list $::plan_test::config 123] [list \
+    [list enter outer] [list enter inner] [list enter {route; $config [example]}] \
+    [list leave $::plan_test::config] [list leave inner] [list leave outer]]]
+
+test core-conditional {disabled routes reserve their paths and settings must be boolean} -body {
+    set plan [::ttrek::web::core::route_plan $manifest /work {}]
+    list [dict get $plan paths] [dict get $plan routes] [catch {::ttrek::web::core::route_plan $manifest /work {} {enabled invalid}}]
+} -result {/work/:id {} 1}
+
+test core-flags {native callers receive only boolean flags from a mixed manifest} -body {
+    ::ttrek::web::core::flags [dict get $manifest inputs] {enabled 1 landing_page /home} {}
+} -result {settings.enabled 1}
+
+test core-collision {a reserved path collision aborts before middleware installation} -setup {
+    set router [::tpathexp::router]
+    set ::plan_test::events {}
+} -body {
+    $router add POST /work/:id ::plan_test::item
+    set failed [catch {::ttrek::web::core::install $router [::ttrek::web::core::route_plan $manifest /work {}]} message]
+    $router dispatch {method GET path /missing}
+    list $failed [string match {route already mounted:*} $message] $::plan_test::events
+} -cleanup {$router destroy} -result {1 1 {}}
+
+set channel [open [file join $here app.json]]
+try {set source [read $channel]} finally {close $channel}
+
+test mount-input-syntax {only direct companions and nonempty lists of distinct input names are accepted} -body {
+    set spec [lindex [::tjson::json_to_typed $source] 1]
+    set mount [lindex [dict get $spec mount] 1]
+    dict set mount requires {L {{S ttrek-web-example}}}
+    set results {}
+    foreach rule {
+        {{"ttrek-web-example":{"anyTrue":["settings.enabled","policy.allow"]}}}
+        {{"ttrek-web-missing":{"anyTrue":["settings.enabled"]}}}
+        {{}}
+        {{"ttrek-web-example":{"allTrue":["policy.allow"]}}}
+        {{"ttrek-web-example":{"anyTrue":[]}}}
+        {{"ttrek-web-example":{"anyTrue":["policy.allow","policy.allow"]}}}
+        {{"ttrek-web-example":{"anyTrue":[true]}}}
+        {{"ttrek-web-example":{"anyTrue":["enabled"]}}}
+        {{"ttrek-web-example":{"anyTrue":["settings.secret_config"]}}}
+    } {
+        dict set mount requiresInputs [::tjson::json_to_typed $rule]
+        dict set spec mount [list M $mount]
+        lappend results [catch {::ttrek::web::core::parse route-fixture [list M $spec]}]
+    }
+    set results
+} -result {0 1 1 1 1 1 1 1 1}
+
+test mount-input-resolution {validate all references against one companion and apply its defaults and overrides} -setup {
+    set fixtures [::tcltest::makeDirectory input-requirements]
+    foreach {package name} {ttrek-web-example {} consumer-fixture policy.allow unknown-fixture policy.unknown string-fixture settings.landing_page} {
+        set dir [file join $fixtures $package]
+        file mkdir $dir
+        set spec [lindex [::tjson::json_to_typed $source] 1]
+        dict set spec package [list S $package]
+        set mount [lindex [dict get $spec mount] 1]
+        if {$name eq {}} {
+            dict set spec safeInterp {M {command {S example} target {S ::demo::safe_interp_example}}}
+            dict set mount instances {BOOL true}
+            set inputs [lindex [dict get $spec inputs] 1]
+            dict set inputs policy.allow {M {type {S boolean} default {BOOL true} summary {S Allow}}}
+            dict set spec inputs [list M $inputs]
+        } else {
+            dict set mount requires {L {{S ttrek-web-example}}}
+            dict set mount requiresInputs [::tjson::json_to_typed [format {{"ttrek-web-example":{"anyTrue":["settings.enabled","%s"]}}} $name]]
+        }
+        dict set spec mount [list M $mount]
+        ::tcltest::makeFile [::tjson::typed_to_json [list M $spec]] app.json $dir
+        ::ttrek::web::core::register $package $dir
+    }
+} -body {
+    set mounts {consumer-fixture {} ttrek-web-example@one {}}
+    set disabled {ttrek-web-example@one {allow false}}
+    set enabled [dict replace $mounts ttrek-web-example@one {enabled true}]
+    set groups [::ttrek::web::core::validate_mount_inputs $mounts]
+    set errors {}
+    foreach {settings policies} [list $mounts $disabled $mounts {ttrek-web-example@one {allow invalid}} \
+            {consumer-fixture {}} {} [dict replace $mounts ttrek-web-example@two {}] {} \
+            [dict replace $enabled unknown-fixture {}] {} [dict replace $enabled string-fixture {}] {}] {
+        lappend errors [catch {::ttrek::web::core::validate_mount_inputs $settings $policies}]
+    }
+    list $groups [expr {$groups eq [::ttrek::web::core::validate_mount_inputs $enabled $disabled]}] $errors
+} -cleanup {::tcltest::removeDirectory $fixtures} -result {{ttrek-web-example@one {{settings.enabled policy.allow}}} 1 {1 1 1 1 1 1}}
+
+test core-csv-condition {exact trimmed CSV values gate routes and reserve disabled paths} -body {
+    set old {"anyTrue": ["settings.enabled"]}
+    set match {"contains": {"input": "settings.landing_page", "value": "email-login"}}
+    set api [::ttrek::web::core::parse route-fixture [::tjson::json_to_typed [string map [list $old $match] $source]]]
+    set result {}
+    foreach value {{password-login, email-login } email-login-extra {}} {
+        set plan [::ttrek::web::core::route_plan $api /work {} [dict create landing_page $value]]
+        lappend result [dict get $plan paths] [llength [dict get $plan routes]]
+    }
+    foreach condition [list "$old, $match" [string map {settings.landing_page settings.enabled} $match] \
+        [string map {email-login {a,b}} $match]] {
+        lappend result [catch {::ttrek::web::core::parse route-fixture [::tjson::json_to_typed [string map [list $old $condition] $source]]}]
+    }
+    set result
+} -result {/work/:id 1 /work/:id 0 /work/:id 0 1 1 1}
+
+test core-asset-bundles {typed declarations enable the named catalog entries} -setup {
+    set packageDir [::tcltest::makeDirectory component-fixture]
+    lassign [::tjson::json_to_typed $source] type spec
+    dict set spec package {S component-fixture}
+    dict set spec assetBundles {L {{S markdown-editor}}}
+    ::tcltest::makeFile [::tjson::typed_to_json [list M $spec]] app.json $packageDir
+    ::ttrek::web::core::register component-fixture $packageDir
+} -body {
+    lassign [::tjson::json_to_typed $source] type spec
+    dict set spec assetBundles {L {{S markdown-editor}}}
+    set package [::ttrek::web::core::parse route-fixture [list M $spec]]
+    set errors {}
+    foreach value {{S markdown-editor} {L {{S stripe-js} {S stripe-js}}} {L {{N 1}}} {L {{S ../editor}}}} {
+        dict set spec assetBundles $value
+        lappend errors [catch {::ttrek::web::core::parse route-fixture [list M $spec]}]
+    }
+    list [dict get $package assetBundles] $errors \
+        [::ttrek::web::core::bundle_selection {M {assetBundles {L {{S stripe-js}}}}} {component-fixture component-fixture}] \
+        [catch {::ttrek::web::core::bundle_selection {M {assetBundles {L {{S unknown}}}}} {}}]
+} -cleanup {::tcltest::removeDirectory component-fixture} -result {markdown-editor {1 1 1 1} {stripe-js markdown-editor} 1}
+
+test core-component-manifest {the installed component catalog documents its public commands} -body {
+    set catalog [::ttrek::web::core::manifest ttrek-web-components]
+    list [dict get $catalog package] [dict get $catalog routes] [lsort [dict keys [dict get $catalog commands]]]
+} -result {ttrek-web-components {} {::ttrek::web::components::icon ::ttrek::web::components::resolve}}
+
+test core-component-http {several mounts can share one immutable GET and HEAD route} -setup {
+    set router [::tpathexp::router]
+    ::ttrek::web::core::install_component_routes $router
+    ::ttrek::web::core::install_component_routes $router
+} -body {
+    set url [dict get [::ttrek::web::components::resolve markdown-editor] module]
+    set expected [::ttrek::web::components::asset [file tail $url]]
+    set get [$router dispatch [dict create method GET path $url]]
+    set head [$router dispatch [dict create method HEAD path $url]]
+    list [expr {[binary decode base64 [dict get $get body]] eq [dict get $expected body]}] \
+        [expr {[dict get $get headers content-type] eq [dict get $expected type]}] \
+        [dict get $get headers cache-control] [dict get $head body] \
+        [dict get [$router dispatch {method GET path /_ttrek/components/missing.js}] statusCode] \
+        [dict get [$router dispatch [dict create method POST path $url]] statusCode]
+} -cleanup {$router destroy} -result {1 1 {public, max-age=31536000, immutable} {} 404 405}
+
+test core-editor {editor integrations reference typed package inputs and a trusted template procedure} -body {
+    set json [string map [list settings.landing_page settings.master_template {"docs": "readme.md"} {"docs": "readme.md",
+        "editor": {"fileInputs":["enabled"],"templates":"::plan_test::templates"}}] $source]
+    set api [::ttrek::web::core::parse route-fixture [::tjson::json_to_typed $json]]
+    set result [list [dict get $api mount editor templates]]
+    foreach {from to} {
+        {["enabled"]} {["missing"]}
+        {settings.master_template} {settings.custom_layout}
+        {"::plan_test::templates"} {"load templates"}
+    } {
+        set invalid [string map [list $from $to] $json]
+        lappend result [catch {::ttrek::web::core::parse route-fixture [::tjson::json_to_typed $invalid]}]
+    }
+    set result
+} -result {::plan_test::templates 1 1 1}
+
+test mount-contract {validate native hooks, binding declarations and mutually exclusive route modes} -body {
+    set data [::tjson::json_to_typed $source]
+    set spec [lindex $data 1]
+    set mount [lindex [dict get $spec mount] 1]
+    dict set mount native {BOOL true}
+    dict set mount hooks {M {init {S ::plan_test::init}}}
+    dict set mount bindings {M {init {L {{S policy}}}}}
+    set results {}
+    foreach bad {{} {handlerRoutes {BOOL true}} {bindings {M {release {L {{S policy}}}}}}
+                 {hooks {M {init {S invalid}}}} {hooks {M {unknown {S ::plan_test::unknown}}}}} {
+        dict set spec mount [list M [dict merge $mount $bad]]
+        lappend results [catch {::ttrek::web::core::parse route-fixture [list M $spec]}]
+    }
+    set results
+} -result {0 1 1 1 1}
+
+test mount-secret-inputs {native manifests declare private names without defaults or public aliases} -body {
+    set spec [lindex [::tjson::json_to_typed $source] 1]
+    set mount [lindex [dict get $spec mount] 1]
+    set results {}
+    foreach {native name fields} {
+        true token {required {BOOL true}}
+        true token {required {BOOL false}}
+        false token {required {BOOL true}}
+        true token {required {S true}}
+        true token {required {BOOL false} default {S invalid}}
+        true token {}
+        true enabled {required {BOOL true}}
+        true secret_config {required {BOOL false}}
+        true bad.name {required {BOOL false}}
+    } {
+        dict set mount native [list BOOL $native]
+        dict set mount secretInputs [list M [dict create $name [list M $fields]]]
+        dict set spec mount [list M $mount]
+        lappend results [catch {::ttrek::web::core::parse route-fixture [list M $spec]}]
+    }
+    set results
+} -result {0 0 1 1 1 1 1 1 1}
+
+test mount-private-options {empty options are optional and malformed or misplaced credentials fail without echoing values} -body {
+    set result [list [::ttrek::web::core::mount_options {prefix /items options {-config {} -secret_config {}}}]]
+    foreach context {
+        {options {-secret_config PRIVATE_VALUE}}
+        {options {-config {secret_config PRIVATE_VALUE}}}
+        {options {-config {properties {-secret_config PRIVATE_VALUE}}}}
+        {secret_config PRIVATE_VALUE}
+    } {
+        lappend result [catch {::ttrek::web::core::mount_options $context} message] [string match *PRIVATE_VALUE* $message]
+    }
+    set result
+} -result {{-prefix /items} 1 0 1 0 1 0 1 0}
+
+test mount-order {resolve companion dependencies once, retain instances, reject cycles and missing services} -body {
+    set catalog {a {requires b} b {}}
+    list [::ttrek::web::core::mount_order $catalog {a@left a@right b}] \
+        [catch {::ttrek::web::core::mount_order $catalog a@left}] \
+        [catch {::ttrek::web::core::mount_order {a {requires b} b {requires a}} {a b}}]
+} -result {{b a@left a@right} 1 1}
+
+test core-literal {adapter can distinguish literal words from opaque binding positions} -body {
+    set json [string map [list {"::plan_test::item", {"bind": "config"}} \
+        {"::plan_test::item", "@mount", {"bind": "config"}, "bind config", "$config"}] $source]
+    set api [::ttrek::web::core::parse route-fixture [::tjson::json_to_typed $json]]
+    set plan [::ttrek::web::core::route_plan $api /work @mount {enabled 1} {} ::plan_test::defer]
+    set route [lindex [dict get $plan routes] 0]
+    list [dict get $route handler] [dict get $route options -leave_proc]
+} -result [list [list ::plan_test::later [list ::plan_test::item @mount @mount {bind config} {$config}] 2] \
+    [list ::plan_test::later [list ::plan_test::leave @mount] 1]]
+
+test core-invalid {shape, native route syntax, references and binding names are checked up front} -body {
+    set failed {}
+    foreach {original replacement} {
+        {"ttrek-web-app/1"} {"ttrek-web-api/1"}
+        {"type": "boolean"} {"type": "string"}
+        {"anyTrue": ["settings.enabled"]} {"anyTrue": ["settings.absent"]}
+        {"anyTrue": ["settings.enabled"]} {"anyTrue": ["settings.landing_page"]}
+        {"bind": "config"} {"bind": "object"}
+        {"/:id"} {"/:id/:id"}
+        {"methods": ["GET"]} {"methods": ["ANY","GET"]}
+        {"methods": ["GET"]} {"methods": ["GET","GET"]}
+    } {
+        set json [string map [list $original $replacement] $source]
+        lappend failed [catch {::ttrek::web::core::parse route-fixture [::tjson::json_to_typed $json]}]
+    }
+    return $failed
+} -result {1 1 1 1 1 1 1 1}
+
+test core-handler-pair {package alias and target form an optional validated pair} -body {
+    set results {}
+    foreach declaration {
+        {}
+        {"safeInterp":{"command":"accounts","target":"::test::safe_interp_accounts"},}
+        {"safeInterp":{"command":"accounts","target":"::test::accounts"},}
+        {"safeInterp":{"command":"accounts"},}
+        {"safeInterp":{"target":"::test::safe_interp_accounts"},}
+        {"safeInterp":{"command":"::accounts","target":"::test::safe_interp_accounts"},}
+        {"safeInterp":{"command":"accounts","target":"accounts"},}
+        {"safeInterp":{"command":"accounts","target":"::test::safe_interp_accounts","binding":"invalid"},}
+        {"safeInterp":{"binding":"instances"},}
+    } {
+        set json [string map [list {"mount":} "$declaration\"mount\":"] $source]
+        lappend results [catch {::ttrek::web::core::parse route-fixture [::tjson::json_to_typed $json]}]
+    }
+    return $results
+} -result {0 0 1 1 1 1 1 1 1}
+
+test core-safe-interp-placement {feature packages require the top-level object and reject former mount fields} -body {
+    lassign [::tjson::json_to_typed $source] type spec
+    dict set spec package {S ttrek-web-fixture}
+    set declaration {M {command {S feature} target {S ::demo::safe_interp_feature}}}
+    set results [list [catch {::ttrek::web::core::parse ttrek-web-fixture [list M $spec]}]]
+    dict set spec safeInterp $declaration
+    lappend results [catch {::ttrek::web::core::parse ttrek-web-fixture [list M $spec]}]
+    lassign [dict get $spec mount] type mount
+    foreach {field value} [list safeInterp $declaration safeInterpCommand {S feature} safeInterpTarget {S ::demo::safe_interp_feature} safeInterpBinding {S instances}] {
+        dict set spec mount [list M [dict replace $mount $field $value]]
+        lappend results [catch {::ttrek::web::core::parse ttrek-web-fixture [list M $spec]}]
+    }
+    set results
+} -result {1 0 1 1 1 1}
+
+test core-widgets {qualified names, access and bound provider commands come from optional metadata} -body {
+    set widgets {{"namespace":"garden","elements":{"beds":{"template":"shared/beds.html.jinja",
+        "properties":{"limit":{"type":"integer","minimum":1,"maximum":8,"default":3},"owner":{"type":"string"}},
+        "access":{"permission":"garden.view"},"query":["::garden::query",{"bind":"config"}],"format":["::garden::fields"]}}}}
+    set tree [::tjson::json_to_typed $source]
+    lassign $tree type object
+    dict set object widgets [::tjson::json_to_typed $widgets]
+    set parsed [::ttrek::web::core::parse route-fixture [list M $object]]
+    set beds [dict get $parsed widgets elements beds]
+    list [dict exists $manifest widgets] [dict get $parsed widgets namespace] [dict get $beds access] \
+        [dict get $beds query] [dict get $beds properties limit default] [dict exists $beds properties owner default]
+} -result {0 garden {permission garden.view} {{::garden::query {}} 1} 3 0}
+
+test core-widget-errors {reject ambiguous providers, unsafe template paths and invalid constraints} -body {
+    set valid {{"namespace":"garden","elements":{"beds":{"template":"beds.jinja","prepare":["::garden::beds"],
+        "properties":{"limit":{"type":"integer","minimum":1,"maximum":7,"default":3}},"access":{"signedIn":true}}}}}
+    set result {}
+    foreach {from to} {
+        {"garden"} {"garden/beds"} {beds.jinja} {../beds.jinja}
+        {"prepare":} {"query":} {"prepare":} {"format":["::garden::fields"],"prepare":}
+        {"signedIn":true} {"signedIn":false} {"maximum":7} {"maximum":2}
+        {"default":3} {"default":"3"} {"minimum":1} {"minimum":1.5}
+    } {
+        lappend result [catch {::ttrek::web::core::parse_widgets [::tjson::json_to_typed [string map [list $from $to] $valid]]}]
+    }
+    return $result
+} -result {1 1 1 1 1 1 1 1}
+
+test core-root {equivalent root aliases coalesce and conflicting ones are rejected} -body {
+    set rootManifest $manifest
+    dict set rootManifest mount prefix allowRoot true
+    set index [dict remove [lindex [dict get $manifest routes] 0] when]
+    dict set index path {}
+    set slash [dict replace $index id slash path /]
+    dict set rootManifest routes [list $index $slash]
+    set atRoot [::ttrek::web::core::route_plan $rootManifest / {}]
+    set atPrefix [::ttrek::web::core::route_plan $rootManifest /wiki {}]
+    dict set slash handler [list [list ::plan_test::other] {}]
+    dict set rootManifest routes [list $index $slash]
+    list [llength [dict get $atRoot routes]] [dict get $atPrefix paths] [catch {::ttrek::web::core::route_plan $rootManifest / {}}]
+} -result {1 {/wiki /wiki/} 1}
+
+test core-http {response defaults and case-insensitive request headers} -body {
+    set result [::ttrek::web::core::response 200 hello]
+    list [dict get $result statusCode] [dict get $result body] \
+        [::ttrek::web::core::header $result CONTENT-TYPE] \
+        [::ttrek::web::core::header $result Referrer-Policy] \
+        [::ttrek::web::core::header $result missing]
+} -result {200 hello {text/html; charset=utf-8} same-origin {}}
+
+test core-form {base64 and form encoding resolve to the original fields} -body {
+    set request [dict create headers {Content-Type {application/x-www-form-urlencoded; charset=UTF-8}} \
+        isBase64Encoded 1 body [binary encode base64 {caf%C3%A9=a+b%2Bc&empty=}]]
+    ::ttrek::web::core::form $request
+} -result {café {a b+c} empty {}}
+
+foreach {type body limit status} {
+    text/plain a=b 3 415
+    application/x-www-form-urlencoded a=b 2 413
+    application/x-www-form-urlencoded a=% 3 400
+    application/x-www-form-urlencoded a=%FF 5 400
+    application/x-www-form-urlencoded a=%00 5 400
+    application/x-www-form-urlencoded a=1&%61=2 9 400
+} {
+    test core-form-error-$body-$limit {form errors carry HTTP status} -body {
+        ::ttrek::web::core::form [dict create headers [list content-type $type] body $body] $limit
+    } -returnCodes error -errorCode [list WEB CORE $status] -match glob -result *
+}
+
+test core-operation-paths {package operations use api files with optional JSON pointers} -body {
+    set route {{"id":"save","summary":"Save","methods":["POST"],"path":"/save",
+        "handler":["::plan_test::item"],"operations":{"POST":"%s"}}}
+    lmap path {api/save.json api/operations.json#/item~1save schemas/save.json save.json api/../save.json api/items/save.json} {
+        catch {::ttrek::web::core::parse_route [::tjson::json_to_typed [format $route $path]] $manifest}
+    }
+} -result {0 0 1 1 1 1}
+
+test core-operations {read UTF-8 operation definitions with numeric overrides} -setup {
+    set filename [::tcltest::makeFile {} core-operations.json]
+    set file [open $filename w]
+    try {
+        fconfigure $file -encoding utf-8
+        puts $file {{"edit":{"title":"café","maxLength":10}}}
+    } finally {close $file}
+} -body {
+    set operations [::ttrek::web::core::read_operations $filename [dict create {$.edit} {maxLength 5}]]
+    ::tjson::json_to_simple [dict get $operations edit]
+} -cleanup {::tcltest::removeFile $filename} -result {title café maxLength 5}
+
+test csrf-command {only the host binds the provider, request and session context} -body {
+    set binding [list ::ttrek::web::core::safe_interp_csrf list request context]
+    list [{*}$binding issue] [{*}$binding verify token] [{*}$binding verify {}] \
+        [catch {{*}$binding issue other}] [catch {{*}$binding verify}] [catch {{*}$binding verify token other}] [catch {{*}$binding unknown}]
+} -result {{issue request context {}} {verify request context token} 0 1 1 1 1}
+
+test json-parse-limits {both parsers require one bounded, complete JSON value} -body {
+    set oversized [format {"%s"} [string repeat é 524288]]
+    set deep [string repeat {[} 33][string repeat {]} 33]
+    foreach operation {json_to_simple json_to_typed} {
+        foreach text [list {} {true false} {{"k":1,"k":2}} $oversized $deep] {
+            if {![catch {::ttrek::web::core::safe_interp_json $operation $text} message options]} {
+                error "$operation accepted invalid input"
+            }
+            if {[dict get $options -errorcode] ne {TJSON STRICT}} {error $message}
+        }
+    }
+} -result {}
+
+test json-encode-limits {serialization checks the typed shape, numbers, encoded size and depth} -body {
+    set deep {N null}
+    for {set i 0} {$i < 33} {incr i} {set deep [list L [list $deep]]}
+    foreach node [list {N 01} {String foo} {M {missing}} {L {{S}}} [list S [string repeat é 524288]] $deep] {
+        if {![catch {::ttrek::web::core::safe_interp_json typed_to_json $node}]} {
+            error "accepted invalid typed node"
+        }
+    }
+    ::ttrek::web::core::safe_interp_json typed_to_json {S ok}
+} -result {"ok"}
+
+::tcltest::testConstraint jsonschema [expr {![catch {exec python3 -c {from jsonschema import Draft202012Validator}}]}]
+test core-data-schema {the installed schema accepts portable app data only on route compositions} -constraints jsonschema -body {
+    exec python3 - [file join [file dirname $here] api app-v1.json] [file join $here app.json] << {
+import json, sys
+from jsonschema import Draft202012Validator
+with open(sys.argv[1]) as stream:
+    validator = Draft202012Validator(json.load(stream))
+with open(sys.argv[2]) as stream:
+    package = json.load(stream)
+app = dict(format="ttrek-web-app/1", mounts=[], routes=[], routerMiddleware=[])
+ref = dict(id="countries", release="2026f", sha256="a" * 64)
+binding = dict(source="accounts", target="accounts", key="code", columns={"name":"label"})
+preset = dict(label="Accounts", version="1", purpose="setup", permission="ledger.setup",
+              scope="app", file="data/presets/a.jsonl", tables=[binding])
+def valid(data):
+    return validator.is_valid({**app, **data})
+route = dict(id="save", summary="Save", methods=["POST"], path="/save", handler=["::app::save"])
+def valid_operation(path):
+    return valid(dict(routes=[dict(route, operations={"POST": path})]))
+assert valid_operation("api/save.json") and valid_operation("api/operations.json#/save")
+for path in ["schemas/save.json", "save.json", "api/../save.json", "api/items/save.json"]:
+    assert not valid_operation(path)
+assert valid(dict(referenceData={"countries":ref}, presets={"basic":preset}))
+scope = dict(membershipTable="roles", organizationColumn="organization", memberColumn="user", roleColumn="role", roles=["owner"])
+scoped = {k:v for k,v in preset.items() if k != "file"}
+scoped.update(reference="countries", scope=scope)
+assert valid(dict(presets={"a":{**scoped, "tables":[{**binding, "scopeColumn":"organization"}]}}))
+assert not valid(dict(presets={"a":scoped}))
+assert not valid(dict(presets={"a":{**preset, "reference":"countries"}}))
+assert not valid(dict(presets={"a":{**preset, "file":"data/presets/../bad.jsonl"}}))
+assert not valid(dict(referenceData={"a":{**ref, "sha256":"x"}}))
+assert not valid(dict(referenceData={"ttrek_owner":ref}))
+assert validator.is_valid(package)
+assert validator.is_valid({**package, "assetBundles":["markdown-editor"]})
+assert valid(dict(assetBundles=["stripe-js", "markdown-editor"]))
+assert not valid(dict(assetBundles=["stripe-js", "stripe-js"]))
+assert not valid(dict(assetBundles=["../unknown"]))
+assert valid(dict(cdn={"files":["public/scripts/main.mjs","public/logo.svg"]}))
+assert not valid(dict(cdn={"files":["assets/private.css"]}))
+assert not valid(dict(cdn={"catalog":"components"}))
+assert not valid(dict(cdn={"files":["public/../store.js"]}))
+assert validator.is_valid({**package, "cdn":{"files":["assets/a.css"]}})
+assert not validator.is_valid({**package, "cdn":{"files":["public/a.css"]}})
+assert not validator.is_valid({**package, "presets":{}})
+assert not validator.is_valid({**package, "referenceData":{}})
+}
+} -result {}
+
+set failed $::tcltest::numTests(Failed)
+test placement-manifest {accept both route references and reject ambiguous or invalid declarations} -body {
+    set result {}
+    foreach data {
+        {[{"into":["user/menu.links"],"route":"staff"}]}
+        {[{"into":["user/menu.links"],"route":{"mount":"members","id":"account"}}]}
+        {[{"into":["user/menu.links"],"route":"app:staff"}]}
+        {[{"into":["user/menu.links"],"route":"staff","widget":"user/manage_groups"}]}
+        {[{"into":["user/menu.links"],"route":"staff","display":"detail"}]}
+        {[{"into":["user/menu.links"],"route":"staff","order":4294967296}]}
+        {[{"into":[],"route":"staff"}]}
+    } {lappend result [catch {::ttrek::web::core::parse_placements [::tjson::json_to_typed $data]}]}
+    set result
+} -result {0 0 1 1 1 1 1}
+
+::tcltest::cleanupTests
+exit [expr {$failed != 0}]

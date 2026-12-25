@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.18)
+project(ttrek-web-core VERSION 0.3.4 LANGUAGES NONE)
+set(PACKAGE_DIR "lib/ttrek-web-core${PROJECT_VERSION}")
+install(FILES pkgIndex.tcl readme.md LICENSE DESTINATION "${PACKAGE_DIR}")
+install(DIRECTORY i18n library api sql templates DESTINATION "${PACKAGE_DIR}")
+
+include(CTest)
+if(BUILD_TESTING)
+    find_program(TCLSH NAMES tclsh9.1 tclsh REQUIRED)
+    add_test(NAME ttrek-web-core COMMAND "${TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/core.test")
+    add_test(NAME support-ids COMMAND "${TCLSH}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/support-ids.test")
+endif()

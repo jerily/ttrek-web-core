@@ -1,0 +1,2 @@
+{% for sheet in layout.css %}<link rel="stylesheet" href="{{ sheet.url }}">{% endfor %}
+{% for script in layout.js %}<script src="{{ script.url }}"{% if script.module %} type="module"{% else %} defer{% endif %}></script>{% endfor %}

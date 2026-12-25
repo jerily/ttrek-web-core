@@ -1,0 +1,457 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ttrek web app v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "routerMiddleware", "routes"],
+  "allOf": [{"if": {"required": ["requires"]}, "then": {"required": ["service"]}}, {
+    "if": {"required": ["package"], "properties": {"package": {"pattern": "^ttrek-web-", "not": {"enum": ["ttrek-web-core", "ttrek-web-adapters", "ttrek-web-widgets", "ttrek-web-host", "ttrek-web-components", "ttrek-web-admin-console", "ttrek-web-reqmon", "ttrek-web-ratelimit"]}}}},
+    "then": {"required": ["safeInterp"]}
+  }, {
+    "if": {"anyOf": [
+      {"required": ["paymentSettled"]},
+      {"properties": {"routes": {"contains": {"required": ["capabilities"]}}}}
+    ]},
+    "then": {"required": ["mounts"], "properties": {"mounts": {"contains": {"properties": {"package": {"const": "ttrek-web-payments"}}, "required": ["package"]}}}}
+  }],
+  "oneOf": [
+    {
+      "title": "Installable package",
+      "required": ["package", "summary", "mount", "inputs", "router"],
+      "properties": {"cdn": {"$ref": "#/$defs/packageCdn"}, "package": {"not": {"enum": ["ttrek-web-components", "ttrek-web-widgets"]}}},
+      "not": {"anyOf": [{"required": ["mounts"]}, {"required": ["service"]}, {"required": ["memberWriteProtectedTables"]}, {"required": ["patchTasks"]}, {"required": ["paymentSettled"]}, {"required": ["layoutContexts"]}, {"required": ["images"]}]}
+    },
+    {
+      "title": "Component catalog",
+      "required": ["package", "summary", "commands"],
+      "properties": {"package": {"const": "ttrek-web-components"}, "cdn": {"const": {"catalog": "components"}}, "routes": {"maxItems": 0}, "routerMiddleware": {"maxItems": 0}},
+      "propertyNames": {"enum": ["$schema", "format", "package", "summary", "commands", "routes", "routerMiddleware", "cdn"]}
+    },
+    {
+      "title": "Widget assets",
+      "required": ["package", "summary", "cdn"],
+      "properties": {"package": {"const": "ttrek-web-widgets"}, "cdn": {"$ref": "#/$defs/packageCdn"}, "routes": {"maxItems": 0}, "routerMiddleware": {"maxItems": 0}},
+      "propertyNames": {"enum": ["$schema", "format", "package", "summary", "routes", "routerMiddleware", "cdn"]}
+    },
+    {
+      "title": "Background service",
+      "required": ["service", "package", "summary"],
+      "propertyNames": {"enum": ["$schema", "format", "package", "summary", "service", "requires", "safeInterp", "commands", "callbacks", "routes", "routerMiddleware"]},
+      "properties": {"routes": {"maxItems": 0}, "routerMiddleware": {"maxItems": 0}}
+    },
+    {
+      "title": "Router composition",
+      "required": ["mounts"],
+      "properties": {"cdn": {"allOf": [{"$ref": "#/$defs/cdnFiles"}, {"properties": {"files": {"items": {"pattern": "^public/"}}}}]}},
+      "not": {"anyOf": [{"required": ["package"]}, {"required": ["mount"]}, {"required": ["widgets"]}, {"required": ["extensionPoints"]}]}
+    }
+  ],
+  "properties": {
+    "$schema": {"type": "string"},
+    "format": {"const": "ttrek-web-app/1"},
+    "package": {"$ref": "#/$defs/package"},
+    "service": {"const": "background"},
+    "requires": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^ttrek-web-[a-z][a-z0-9-]*$"}},
+    "safeInterp": {
+      "type": "object", "additionalProperties": false, "required": ["command", "target"],
+      "properties": {
+        "command": {"type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$"},
+        "target": {"type": "string", "pattern": "^(::[a-zA-Z_][a-zA-Z0-9_-]*)*::safe_interp_[a-zA-Z0-9_-]+$"},
+        "binding": {"enum": ["mount", "instances"]}
+      }
+    },
+    "summary": {"$ref": "#/$defs/text"},
+    "cdn": {"description": "Browser files registered by this app or package."},
+    "assetBundles": {
+      "description": "Browser bundles available to pages in this app or package.",
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"}
+    },
+    "paymentSettled": {
+      "description": "Application procedure called after a signed webhook settles a buyer's order.",
+      "type": "string", "pattern": "^::app(?:::[A-Za-z_][A-Za-z0-9_-]*)+$"
+    },
+    "memberWriteProtectedTables": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+    "images": {
+      "type": "object", "maxProperties": 32,
+      "description": "Catalog images and responsive widths prepared for this hosted app.",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_-]{0,63}$"},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["id", "widths"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^extimg_[0-9A-Za-z]{27}$"},
+          "widths": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true,
+                     "items": {"type": "integer", "minimum": 1, "maximum": 16384}}
+        }
+      }
+    },
+    "referenceData": {
+      "type": "object", "maxProperties": 48,
+      "description": "Catalog releases packaged read-only under data/reference/<alias>.jsonl. A composition can declare at most 48 references and presets in total.",
+      "propertyNames": {"$ref": "#/$defs/dataIdentifier"},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["id", "release", "sha256"],
+        "properties": {
+          "id": {"$ref": "#/$defs/dataReleaseKey"}, "release": {"$ref": "#/$defs/dataReleaseKey"},
+          "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        }
+      }
+    },
+    "presets": {
+      "type": "object", "maxProperties": 48,
+      "description": "Named, revision-scoped JSONL sources an authorized user can apply to app-owned tables.",
+      "propertyNames": {"$ref": "#/$defs/dataIdentifier"},
+      "additionalProperties": {"$ref": "#/$defs/dataPreset"}
+    },
+    "layoutContexts": {
+      "type": "object",
+      "description": "App-owned layout templates and their safe context procedures taking request, params and user.",
+      "propertyNames": {"pattern": "^([A-Za-z0-9_-]+/)*layout-[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)*\\.jinja$"},
+      "additionalProperties": {"type": "string", "pattern": "^::app(?:::[A-Za-z_][A-Za-z0-9_-]*)+$"}
+    },
+    "patchTasks": {
+      "type": "object",
+      "description": "Private tasks callable within the current hosted app revision.",
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_.-]{0,95}$", "not": {"const": "images.resize"}},
+      "additionalProperties": {"type": "string", "pattern": "^::app(?:::[A-Za-z_][A-Za-z0-9_-]*)+$"}
+    },
+    "mounts": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "Package installations with distinct prefixes. Give each configurable mount an ID that is unique within the app.",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["package", "prefix"],
+        "dependentRequired": {"settings": ["id"]},
+        "properties": {
+          "package": {"$ref": "#/$defs/package"},
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$", "not": {"const": "default"}},
+          "prefix": {"type": "string", "pattern": "^(/|(/[A-Za-z0-9_-]+)+)$"},
+          "settings": {
+            "type": "object",
+            "description": "Public settings for this instance, validated against the mounted package's inputs.",
+            "propertyNames": {"pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"},
+            "additionalProperties": {"type": ["boolean", "integer", "string"]}
+          }
+        }
+      }
+    },
+    "mount": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "prefix", "docs"],
+      "dependentRequired": {"requiresInputs": ["requires"]},
+      "if": {"required": ["secretInputs"]},
+      "then": {"required": ["native"], "properties": {"native": {"const": true}}},
+      "properties": {
+        "command": {"$ref": "#/$defs/procName"},
+        "prefix": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["option", "default", "allowRoot"],
+          "properties": {
+            "option": {"type": "string", "pattern": "^-[a-zA-Z_][a-zA-Z0-9_-]*$"},
+            "key": {"$ref": "#/$defs/text"},
+            "default": {"type": "string", "pattern": "^(/|(/[A-Za-z0-9_-]+)*)$"},
+            "allowRoot": {"type": "boolean"}
+          }
+        },
+        "docs": {"$ref": "#/$defs/text"},
+        "instances": {"type": "boolean"},
+        "native": {"type": "boolean"},
+        "secretInputs": {
+          "description": "Private mount inputs supplied by the host. Values and defaults are forbidden.",
+          "type": "object",
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$", "not": {"const": "secret_config"}},
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["required"],
+            "properties": {"required": {"type": "boolean"}}
+          }
+        },
+        "handlerRoutes": {"type": "boolean"},
+        "hooks": {
+          "type": "object",
+          "propertyNames": {"enum": ["init", "launch", "provision", "filePolicy", "page", "post", "handler", "browserPolicy", "publicAsset", "unavailable", "widgetRender", "middleware"]},
+          "additionalProperties": {"$ref": "#/$defs/procName"}
+        },
+        "bindings": {
+          "type": "object",
+          "additionalProperties": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"type": "string", "pattern": "^[a-z][a-zA-Z0-9]*$"}}
+        },
+        "requires": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^ttrek-web-[a-z][a-z0-9-]*$"}},
+        "requiresInputs": {
+          "description": "Each key names a companion in requires. At least one of its listed boolean inputs must be true.",
+          "type": "object", "minProperties": 1,
+          "propertyNames": {"pattern": "^ttrek-web-[a-z][a-z0-9-]*$"},
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["anyTrue"],
+            "properties": {"anyTrue": {"$ref": "#/$defs/booleanInputs"}}
+          }
+        },
+        "editor": {
+          "type": "object", "additionalProperties": false,
+          "required": ["fileInputs", "templates"],
+          "properties": {
+            "fileInputs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+            "templates": {"$ref": "#/$defs/procName"}
+          }
+        }
+      }
+    },
+    "extensionPoints": {
+      "type": "object", "propertyNames": {"$ref": "#/$defs/point"},
+      "additionalProperties": {"enum": ["links", "dashboard"]}
+    },
+    "placements": {"type": "array", "items": {"$ref": "#/$defs/placement"}},
+    "widgets": {
+      "type": "object", "additionalProperties": false, "required": ["namespace", "elements"],
+      "properties": {
+        "namespace": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "elements": {"type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+                     "additionalProperties": {"$ref": "#/$defs/widget"}}
+      }
+    },
+    "commands": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/procName"},
+      "additionalProperties": {"$ref": "#/$defs/commandDoc"}
+    },
+    "callbacks": {
+      "type": "object",
+      "description": "Host-supplied command prefixes keyed by mount setting.",
+      "additionalProperties": {"$ref": "#/$defs/commandDoc"}
+    },
+    "inputs": {
+      "type": "object",
+      "description": "Mount settings and policy fields. Boolean inputs can be used in route conditions.",
+      "propertyNames": {"$ref": "#/$defs/inputName"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "default", "summary"],
+        "oneOf": [
+          {"properties": {"type": {"const": "boolean"}, "default": {"type": "boolean"}}},
+          {"properties": {"type": {"const": "string"}, "default": {"type": "string"}}},
+          {"properties": {"type": {"const": "integer"}, "default": {"type": "integer"}}}
+        ],
+        "dependentSchemas": {
+          "minimum": {"properties": {"type": {"const": "integer"}}},
+          "maximum": {"properties": {"type": {"const": "integer"}}}
+        },
+        "properties": {
+          "type": {},
+          "default": {},
+          "minimum": {"type": "integer"},
+          "maximum": {"type": "integer"},
+          "summary": {"$ref": "#/$defs/text"}
+        }
+      }
+    },
+    "router": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "strict"],
+      "properties": {"engine": {"const": "tpathexp"}, "strict": {"type": "boolean"}}
+    },
+    "routerMiddleware": {
+      "type": "array",
+      "description": "Router-wide middleware layers in registration order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "anyOf": [{"required": ["enter_proc"]}, {"required": ["leave_proc"]}],
+        "properties": {
+          "enter_proc": {"$ref": "#/$defs/prefix"},
+          "leave_proc": {"$ref": "#/$defs/prefix"}
+        }
+      }
+    },
+    "routes": {"type": "array", "items": {"$ref": "#/$defs/route"}}
+  },
+  "dependentRequired": {"safeInterp": ["package"], "referenceData": ["mounts"], "presets": ["mounts"]},
+  "$defs": {
+    "packageCdn": {"allOf": [{"$ref": "#/$defs/cdnFiles"}, {"properties": {"files": {"items": {"pattern": "^assets/"}}}}]},
+    "cdnFiles": {
+      "type": "object", "additionalProperties": false, "required": ["files"],
+      "properties": {"files": {
+        "type": "array", "uniqueItems": true,
+        "items": {"type": "string", "maxLength": 430, "pattern": "^(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*/)+[a-zA-Z0-9_-][a-zA-Z0-9_.-]*[.](?:css|js|mjs|svg|png|jpe?g|gif|webp|ico|woff2)$"}
+      }}
+    },
+    "text": {"type": "string", "minLength": 1},
+    "dataIdentifier": {
+      "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$", "not": {"pattern": "^(ttrek_|pg_|sqlite_)"}
+    },
+    "dataReleaseKey": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"},
+    "presetText": {"type": "string", "maxLength": 160, "pattern": "\\S"},
+    "presetDestination": {"$ref": "#/$defs/dataIdentifier", "not": {"const": "id"}},
+    "dataPreset": {
+      "type": "object", "additionalProperties": false,
+      "required": ["purpose", "label", "version", "permission", "scope", "tables"],
+      "oneOf": [{"required": ["file"]}, {"required": ["reference"]}],
+      "properties": {
+        "purpose": {"$ref": "#/$defs/dataIdentifier"},
+        "label": {"$ref": "#/$defs/presetText"}, "version": {"$ref": "#/$defs/presetText"},
+        "permission": {"$ref": "#/$defs/access/properties/permission"},
+        "file": {"type": "string", "pattern": "^data/presets/(?!ttrek_|pg_|sqlite_)[a-z][a-z0-9_]{0,39}\\.jsonl$"},
+        "reference": {"$ref": "#/$defs/dataIdentifier"},
+        "scope": {
+          "oneOf": [
+            {"const": "app"},
+            {
+              "type": "object", "additionalProperties": false,
+              "required": ["membershipTable", "organizationColumn", "memberColumn", "roleColumn", "roles"],
+              "properties": {
+                "membershipTable": {"$ref": "#/$defs/dataIdentifier"},
+                "organizationColumn": {"$ref": "#/$defs/dataIdentifier"},
+                "memberColumn": {"$ref": "#/$defs/dataIdentifier"},
+                "roleColumn": {"$ref": "#/$defs/dataIdentifier"},
+                "roles": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true,
+                          "items": {"type": "string", "maxLength": 128, "pattern": "\\S"}}
+              }
+            }
+          ]
+        },
+        "tables": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/presetTable"}}
+      },
+      "if": {"properties": {"scope": {"const": "app"}}},
+      "then": {"properties": {"tables": {"items": {"not": {"required": ["scopeColumn"]}}}}},
+      "else": {"properties": {"tables": {"items": {"required": ["scopeColumn"]}}}}
+    },
+    "presetTable": {
+      "type": "object", "additionalProperties": false, "required": ["source", "target", "key", "columns"],
+      "properties": {
+        "source": {"$ref": "#/$defs/dataIdentifier"}, "target": {"$ref": "#/$defs/dataIdentifier"},
+        "key": {"$ref": "#/$defs/dataIdentifier"}, "scopeColumn": {"$ref": "#/$defs/presetDestination"},
+        "columns": {"type": "object", "maxProperties": 64, "propertyNames": {"$ref": "#/$defs/dataIdentifier"},
+                    "additionalProperties": {"$ref": "#/$defs/presetDestination"}},
+        "references": {
+          "type": "object", "maxProperties": 64, "propertyNames": {"$ref": "#/$defs/presetDestination"},
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["table", "column"],
+            "properties": {"table": {"$ref": "#/$defs/dataIdentifier"}, "column": {"$ref": "#/$defs/dataIdentifier"}}
+          }
+        }
+      }
+    },
+    "package": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+(::[a-zA-Z0-9_-]+)*$"},
+    "procName": {"type": "string", "pattern": "^(::[a-zA-Z_][a-zA-Z0-9_-]*)+$"},
+    "inputName": {"type": "string", "pattern": "^(settings|policy)\\.[a-zA-Z_][a-zA-Z0-9_]*$", "not": {"enum": ["settings.secret_config", "policy.secret_config"]}},
+    "commandDoc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["arguments", "returns", "summary"],
+      "properties": {
+        "arguments": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+        "returns": {"$ref": "#/$defs/text"},
+        "summary": {"$ref": "#/$defs/text"}
+      }
+    },
+    "prefix": {
+      "type": "array",
+      "description": "Tcl command prefix. Each literal or binding contributes one word.",
+      "minItems": 1,
+      "prefixItems": [{"$ref": "#/$defs/procName"}],
+      "items": {
+        "oneOf": [
+          {"type": "string"},
+          {
+            "type": "object", "additionalProperties": false,
+            "properties": {"bind": {"const": "config"}}, "required": ["bind"]
+          }
+        ]
+      }
+    },
+    "access": {
+      "type": "object", "additionalProperties": false,
+      "oneOf": [{"required": ["signedIn"]}, {"required": ["permission"]}],
+      "description": "Access required for each request. A permission requires a signed-in account with that grant.",
+      "properties": {
+        "signedIn": {"const": true},
+        "permission": {"type": "string", "pattern": "^[a-z][a-z0-9_.:-]{0,127}$"}
+      }
+    },
+    "point": {"type": "string", "pattern": "^[a-z][a-z0-9_]*/([a-z][a-z0-9_.]*|@mount)$"},
+    "placement": {
+      "type": "object", "additionalProperties": false, "required": ["into"],
+      "oneOf": [{"required": ["widget"]}, {"required": ["route"], "not": {"required": ["display"]}}],
+      "properties": {
+        "into": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/point"}},
+        "widget": {"type": "string", "pattern": "^[a-z][a-z0-9_]*/[a-z][a-z0-9_]*$"},
+        "route": {"oneOf": [
+          {"type": "string", "pattern": "^[a-z][a-z0-9_.-]*$"},
+          {"type": "object", "additionalProperties": false, "required": ["mount", "id"],
+           "properties": {"mount": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+                          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]*$"}}}
+        ]},
+        "labelKey": {"type": "string", "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$"},
+        "display": {"enum": ["inline", "detail"]},
+        "order": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+        "enabled": {"type": "boolean"}
+      }
+    },
+    "widgetProperty": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["type"],
+         "properties": {"type": {"const": "string"}, "default": {"type": "string"}}},
+        {"type": "object", "additionalProperties": false, "required": ["type"],
+         "properties": {"type": {"const": "integer"}, "default": {"type": "integer"},
+                        "minimum": {"type": "integer"}, "maximum": {"type": "integer"}}}
+      ]
+    },
+    "widget": {
+      "type": "object", "additionalProperties": false, "required": ["template"],
+      "oneOf": [
+        {"required": ["prepare"], "not": {"anyOf": [{"required": ["query"]}, {"required": ["format"]}]}},
+        {"required": ["query", "format"], "not": {"required": ["prepare"]}}
+      ],
+      "properties": {
+        "template": {"type": "string", "pattern": "^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*\\.jinja$"},
+        "properties": {"type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+                       "additionalProperties": {"$ref": "#/$defs/widgetProperty"}},
+        "access": {"$ref": "#/$defs/access"},
+        "catalog": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "prepare": {"$ref": "#/$defs/prefix"},
+        "query": {"$ref": "#/$defs/prefix"},
+        "format": {"$ref": "#/$defs/prefix"}
+      }
+    },
+    "booleanInputs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/inputName"}},
+    "method": {"enum": ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "TRACE", "CONNECT", "ANY"]},
+    "route": {
+      "type": "object",
+      "additionalProperties": false,
+      "dependentSchemas": {
+        "capabilities": {"required": ["access"], "properties": {"methods": {"contains": {"const": "POST"}}}}
+      },
+      "required": ["id", "summary", "methods", "path", "handler"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9._-]*$"},
+        "summary": {"$ref": "#/$defs/text"},
+        "methods": {
+          "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/method"},
+          "if": {"contains": {"const": "ANY"}}, "then": {"maxItems": 1}
+        },
+        "path": {"type": "string", "pattern": "^($|/)"},
+        "handler": {"$ref": "#/$defs/prefix"},
+        "enter_proc": {"$ref": "#/$defs/prefix"},
+        "leave_proc": {"$ref": "#/$defs/prefix"},
+        "when": {
+          "type": "object", "additionalProperties": false, "minProperties": 1, "maxProperties": 1,
+          "properties": {
+            "contains": {
+              "type": "object", "additionalProperties": false, "required": ["input", "value"],
+              "properties": {"input": {"$ref": "#/$defs/inputName"}, "value": {"type": "string", "pattern": "^[^,\\s](?:[^,]*[^,\\s])?$"}}
+            },
+            "anyTrue": {"$ref": "#/$defs/booleanInputs"}
+          }
+        },
+        "capabilities": {"const": ["checkout_submit"]},
+        "access": {"$ref": "#/$defs/access"},
+        "operations": {
+          "type": "object", "propertyNames": {"$ref": "#/$defs/method"},
+          "additionalProperties": {"type": "string", "pattern": "^api/[A-Za-z0-9_][A-Za-z0-9_-]*\\.json(?:#/.*)?$"}
+        }
+      }
+    }
+  }
+}

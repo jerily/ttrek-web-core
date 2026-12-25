@@ -1,0 +1,9 @@
+{% set page_edit = layout.i18n_edit -%}
+{% if page_edit.available -%}
+{% include "icons.jinja" %}
+<link rel="stylesheet" href="{{ ttrek_cdn['ttrek-web-i18n/assets/page-toggle.css'] or page_edit.prefix ~ '/_assets/page-toggle.css' }}">
+<button type="button" id="ttrek-i18n-page-toggle" data-i18n-toggle
+        data-prefix="{{ page_edit.prefix }}" data-done="{{ page_edit.done }}"
+        aria-pressed="false"><img src="{{ icon_url('lucide/pilcrow') }}" width="16" height="16" alt=""><span>{{ page_edit.edit }}</span></button>
+<script type="module" src="{{ ttrek_cdn['ttrek-web-i18n/assets/page-toggle.js'] or page_edit.prefix ~ '/_assets/page-toggle.js' }}"></script>
+{%- endif %}

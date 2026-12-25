@@ -1,0 +1,46 @@
+package require tcltest
+namespace import ::tcltest::test
+lappend auto_path [file dirname [file dirname [file normalize [info script]]]]
+package require ttrek-web-core::support-ids 0.3.4
+namespace import ::tpersist::db_*
+set db [db_connect -dialect sqlite -database :memory: -autobegin false]
+::ttrek::web::support_ids::initdb $db
+proc issue {scope type args} {::ttrek::web::support_ids::allocate $::db $scope {} $type {*}$args}
+
+test format-and-scope {prefixes share a sequence, while types and apps advance independently} -body {
+    list [issue a properties -prefix P -short] [issue a properties -short] \
+        [issue b properties -short -prefix House] [issue a accounts] [issue a accounts -prefix ACCT]
+} -result {P-1000 1001 House-1000 100-000-000 ACCT-100-000-001}
+
+test invalid-options {invalid arguments or a width mismatch do not consume a reference} -body {
+    foreach args {{bad.type} {rooms -prefix} {rooms -prefix {}} {rooms -prefix P-} {rooms -prefix P -prefix R}
+                  {rooms -short -short} {rooms -unknown} {rooms -short yes}} {
+        if {![catch {issue a {*}$args} msg opts] || [dict get $opts -errorcode] ne {TTREK DATA 400}} {
+            error "Unexpected result for $args"
+        }
+    }
+    set first [issue a rooms -short]
+    catch {issue a rooms} msg opts
+    list $first [dict get $opts -errorcode] [issue a rooms -short]
+} -result {1000 {TTREK DATA 409} 1001}
+
+test exhaustion {both widths issue their final value once and cannot wrap} -body {
+    set result {}
+    foreach {kind opts prior} {small -short 8999 large {} 899999999} {
+        issue a $kind {*}$opts
+        set update [db_where [db_values [db_update ttrek_support_id_sequences] [dict create issued $prior]] \
+            -expr {app_scope='a' AND id_type=:kind}]
+        db_execute $db $update -params [dict create kind $kind]
+        lappend result [issue a $kind {*}$opts]
+        catch {issue a $kind {*}$opts} message options
+        set q [db_where [db_select ttrek_support_id_sequences -columns issued] -expr {app_scope='a' AND id_type=:kind}]
+        set row [lindex [dict get [db_execute $db $q -params [dict create kind $kind]] rows] 0]
+        lappend result [dict get $options -errorcode] [dict get $row issued]
+    }
+    set result
+} -result {9999 {TTREK DATA 409} 9000 999-999-999 {TTREK DATA 409} 900000000}
+
+db_disconnect $db
+set failed $::tcltest::numTests(Failed)
+::tcltest::cleanupTests
+exit [expr {$failed != 0}]

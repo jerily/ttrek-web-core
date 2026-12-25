@@ -1,0 +1,37 @@
+{
+  "name": "ttrek-web-core",
+  "version": "0.3.4",
+  "license": "BSD-3-Clause",
+  "url": "https://github.com/jerily/ttrek-web-core",
+  "description": "Read installed web package manifests and register routes and middleware on a Tcl router.",
+  "scripts": {},
+  "dependencies": {
+    "ttrek-web-cdn": "^0.1.0",
+    "tcl": ">=9.1.0,<10.0.0",
+    "tjson": "^1.0.30",
+    "tpersist": "^0.1.14",
+    "ttrek-web-components": "^0.1.18",
+    "tpathexp": "^1.2.0"
+  },
+  "devDependencies": {"tpersist-sqlite": "^0.1.9"},
+  "build": {
+    "default": [
+      {
+        "cmd": "cd"
+      },
+      {
+        "cmd": "cmake_config",
+        "options": [
+          {
+            "name": "BUILD_TESTING",
+            "value": "OFF"
+          }
+        ]
+      },
+      {
+        "cmd": "cmake_install",
+        "config": "Release"
+      }
+    ]
+  }
+}

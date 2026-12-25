@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "tables": [{
+    "name": "ttrek_support_id_sequences",
+    "columns": {
+      "app_scope": {"type": "varchar", "length": 255, "not_null": true},
+      "id_type": {"type": "varchar", "length": 64, "not_null": true},
+      "digits": {"type": "integer", "not_null": true},
+      "issued": {"type": "bigint", "not_null": true}
+    },
+    "primary_key": ["app_scope", "id_type"]
+  }]
+}

@@ -1,0 +1,1 @@
+{% macro widget(key) %}{% if package_widgets[key] is defined %}{{ package_widgets[key] | safe }}{% elif widget_fragments[key] is defined %}{{ widget_fragments[key] | safe }}{% endif %}{% endmacro %}
